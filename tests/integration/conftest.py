@@ -21,6 +21,7 @@ from tests.integration.databases import (
     is_test_database,
     worker_database_url,
 )
+from tests.settings import make_settings
 
 # Larger than the biggest asyncio.gather fan-out in the tests (50 requests, SC-001), so that
 # concurrent requests really hit the database at the same time instead of queueing for a
@@ -103,7 +104,7 @@ async def clean_database(engine: AsyncEngine) -> AsyncIterator[None]:
 @pytest.fixture
 async def client(migrated_database: str) -> AsyncIterator[httpx.AsyncClient]:
     """HTTP client wired to the app in-process; no lifespan needed (research.md R3)."""
-    app = create_app(database_url=migrated_database, pool_size=TEST_POOL_SIZE)
+    app = create_app(make_settings(migrated_database, db_pool_size=TEST_POOL_SIZE))
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         yield client

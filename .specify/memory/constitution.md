@@ -1,50 +1,155 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# my-test-task Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Test-First (NON-NEGOTIABLE)
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+- Любое изменение поведения начинается с теста, который падает по ожидаемой причине (red).
+- Затем пишется минимальный код, достаточный, чтобы тест прошёл (green).
+- Только после этого — рефакторинг при зелёных тестах (refactor).
+- Код поведения без предварительно падающего теста ЗАПРЕЩЁН.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+Обоснование: тест, который ни разу не падал, ничего не доказывает; цикл red-green-refactor
+держит код минимальным и проверяемым.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### II. Зелёные коммиты
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+- Каждый коммит ОБЯЗАН быть зелёным: `poetry run pytest`, `poetry run ruff check`,
+  `poetry run ruff format --check` и `poetry run mypy` проходят.
+- ruff (`ruff check --fix`, `ruff format`) и mypy запускаются автоматически pre-commit
+  хуками (`.pre-commit-config.yaml`, локальные хуки через `poetry run`); хуки устанавливаются
+  командой `poetry run pre-commit install`.
+- Единственное исключение — коммиты с префиксом `test:`, фиксирующие красный тест по TDD.
+  Такой коммит содержит только тесты, и следующий коммит ОБЯЗАН сделать их зелёными.
+  Для него допускается только `SKIP=mypy`; ruff ОБЯЗАН проходить.
+- Обход хуков через `git commit --no-verify` ЗАПРЕЩЁН.
+- Финальное состояние ветки ОБЯЗАНО быть полностью зелёным, без исключений.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+Обоснование: история остаётся пригодной для `git bisect`, а красная фаза TDD видна явно.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### III. Простота вместо абстракций
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+- Решается текущая задача, и только она. Код «на будущее» ЗАПРЕЩЁН (YAGNI).
+- Новая абстракция (интерфейс, слой, фабрика, generic-обёртка) допустима только при наличии
+  как минимум двух реальных потребителей уже сейчас либо явного требования спецификации.
+- Любое усложнение сверх этого ОБЯЗАНО быть обосновано в plan.md (Complexity Tracking).
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+Обоснование: лишние абстракции увеличивают объём кода и стоимость ревью, не принося пользы.
+
+### IV. Покрытие бизнес-логики ≥ 90%
+
+- Покрытие строк и ветвей модулей бизнес-логики (доменные правила, сервисы, операции с
+  балансом) ОБЯЗАНО быть ≥ 90%, измеряется `poetry run pytest --cov`.
+- Инфраструктурный «клей» (точки входа, конфигурация) может исключаться из порога, но
+  исключения перечисляются явно в конфигурации coverage.
+
+Обоснование: ошибки в бизнес-логике дороже всего; порог делает их проверку обязательной.
+
+### V. Стек: Python 3.13, Poetry, Docker
+
+- Язык — Python 3.13. Зависимости управляются только через Poetry; все команды
+  запускаются через `poetry run`.
+- Приложение собирается и запускается в Docker на базе образа `python:3.13-slim`.
+- Тесты ОБЯЗАНЫ проходить и внутри контейнера, а не только локально.
+
+Обоснование: одинаковое окружение у разработчика, проверяющего и CI.
+
+### VI. README как часть результата
+
+README ОБЯЗАН содержать:
+- как собрать и запустить приложение и тесты (включая Docker);
+- принятые допущения;
+- что не сделано и почему.
+
+Обоснование: проверяющий должен воспроизвести результат и понять границы решения без автора.
+
+### VII. Деньги и кредиты — только целые числа
+
+- Денежные суммы и кредиты хранятся и обрабатываются как целые числа в минимальных единицах
+  (в БД — `INTEGER`/`BIGINT`, в Python — `int`).
+- `float` и типы с плавающей точкой для денег и кредитов ЗАПРЕЩЕНЫ — в коде, в схеме БД и
+  в API.
+
+Обоснование: двоичная плавающая точка даёт ошибки округления, недопустимые для денег.
+
+### VIII. Баланс и журнал — одна транзакция
+
+- Любое изменение баланса и запись соответствующей операции в журнал ОБЯЗАНЫ выполняться в
+  одной транзакции БД.
+- Состояние, при котором баланс изменён без записи в журнал (или наоборот), ЗАПРЕЩЕНО
+  даже временно для других транзакций.
+
+Обоснование: журнал — источник истины для аудита; расхождение с балансом недопустимо.
+
+### IX. Конкурентность обеспечивает база данных
+
+- Корректность при параллельных запросах ОБЯЗАНА гарантироваться средствами БД: атомарный
+  условный `UPDATE ... WHERE ...` (например, `balance >= :amount`), `SELECT ... FOR UPDATE`,
+  уникальные ограничения (в том числе для ключей идемпотентности).
+- Паттерн «прочитать в Python → проверить → записать» без блокировки или условного
+  обновления ЗАПРЕЩЁН для инвариантов (неотрицательный баланс, однократность операции).
+
+Обоснование: проверки в приложении подвержены гонкам; база данных — единственная точка
+сериализации, общая для всех процессов. Как именно выражать вычисления в SQL — см. принцип XI.
+
+### X. Конкурентность и идемпотентность — только на настоящем PostgreSQL
+
+- Тесты конкурентности и идемпотентности ОБЯЗАНЫ запускаться против настоящего PostgreSQL
+  (например, в Docker/docker compose или testcontainers).
+- Использование SQLite в тестах ЗАПРЕЩЕНО.
+
+Обоснование: семантика блокировок, уровней изоляции и ограничений SQLite отличается от
+PostgreSQL, поэтому такие тесты дают ложную уверенность.
+
+### XI. Вычисления над данными — в PostgreSQL
+
+- Изменение баланса — атомарный `UPDATE` с выражением (`balance = balance + :n` /
+  `balance = balance - :n`) и условием в `WHERE` (например, `balance >= :n`); успех
+  определяется числом затронутых строк или `RETURNING`.
+- Смена статуса — условный `UPDATE ... SET status = :new WHERE id = :id AND status = :expected
+  RETURNING ...`; пустой результат означает, что переход не состоялся.
+- Агрегаты и выборки (баланс, история операций, фильтрация, сортировка, пагинация)
+  вычисляются SQL-запросом, а не обработкой загруженных строк в Python.
+- Паттерн «прочитать значение в Python → посчитать → записать» ЗАПРЕЩЁН.
+- Хранимые процедуры и триггеры для бизнес-логики НЕ используются: логика остаётся в
+  SQL-запросах, которые формирует и тестирует Python-код.
+- Ограничения целостности (`CHECK`, `UNIQUE`, `FOREIGN KEY`, `NOT NULL`) ОБЯЗАТЕЛЬНО
+  используются для инвариантов данных (например, `CHECK (balance >= 0)`).
+
+Обоснование: один SQL-оператор атомарен и не имеет окна для гонки между чтением и записью,
+а БД считает агрегаты ближе к данным. Бизнес-логика вне процедур и триггеров остаётся видимой
+в коде приложения и покрывается его тестами (принципы I и IV).
+
+## Технические ограничения
+
+- Python 3.13, Poetry; инструменты качества: pytest, pytest-cov, ruff, mypy.
+- СУБД — PostgreSQL; та же СУБД используется в тестах, затрагивающих БД.
+- Сборка и запуск — Docker на базе `python:3.13-slim`.
+- Деньги — целые числа; транзакционная целостность баланса и журнала; инварианты
+  конкурентности и вычисления над данными — на стороне БД (принципы VII–IX, XI).
+- Без хранимых процедур и триггеров для бизнес-логики; ограничения `CHECK`, `UNIQUE`,
+  `FOREIGN KEY` — обязательны для инвариантов.
+
+## Процесс разработки и quality gates
+
+- Работа ведётся циклами red-green-refactor (принцип I); красный тест может быть
+  зафиксирован отдельным коммитом с префиксом `test:`.
+- Перед каждым коммитом (кроме `test:`) проходят: `poetry run pytest` и pre-commit хуки
+  (ruff check, ruff format, mypy); для `test:` — только `SKIP=mypy`, без `--no-verify`.
+- Перед push / завершением ветки: полный набор тестов зелёный, включая тесты против
+  PostgreSQL и прогон в Docker-контейнере; покрытие бизнес-логики ≥ 90%.
+- README обновляется в той же ветке, где меняется способ запуска, допущения или объём
+  сделанного.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+- Конституция имеет приоритет над остальными практиками проекта. Спецификации, планы и
+  задачи (`/speckit-plan`, `/speckit-tasks`) ОБЯЗАНЫ проходить проверку на соответствие ей
+  (Constitution Check).
+- Поправки вносятся через `/speckit-constitution` с обновлением версии и даты; нарушение
+  принципа допустимо только при явном обосновании в plan.md (Complexity Tracking).
+- Версионирование — SemVer: MAJOR — удаление или переопределение принципа; MINOR — новый
+  принцип или раздел либо существенное расширение; PATCH — уточнения формулировок.
+- Каждое ревью проверяет соответствие принципам I–XI.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.1.1 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-11

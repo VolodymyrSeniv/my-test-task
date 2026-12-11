@@ -1,5 +1,6 @@
 """HTTP endpoints: validate input, call a service, shape the response."""
 
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -8,6 +9,8 @@ from fastapi.exceptions import RequestValidationError
 from app import services
 from app.db import Session
 from app.schemas import (
+    CompleteRequest,
+    CompleteResponse,
     ErrorResponse,
     GenerationRequest,
     GenerationResponse,
@@ -71,3 +74,11 @@ async def post_generation(
     return GenerationResponse(
         id=result.id, user_id=result.user_id, status=result.status, balance=result.balance
     )
+
+
+@router.post("/generations/{generation_id}/complete")
+async def post_complete(
+    generation_id: uuid.UUID, body: CompleteRequest, session: Session
+) -> CompleteResponse:
+    result = await services.complete_generation(session, generation_id, body.ok)
+    return CompleteResponse(id=result.id, user_id=result.user_id, status=result.status)

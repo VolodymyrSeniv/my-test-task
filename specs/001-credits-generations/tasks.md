@@ -88,7 +88,7 @@ README → Polish.
 
 **⚠️ CRITICAL**: работа над user stories начинается только после этой фазы.
 
-- [ ] T006 [P] Юнит-тесты маппинга в tests/unit/test_errors.py: `PaymentConflict` → 409
+- [X] T006 [P] Юнит-тесты маппинга в tests/unit/test_errors.py: `PaymentConflict` → 409
   `payment_conflict` warning, `InsufficientCredits` → 402 `insufficient_credits` info,
   `GenerationNotFound` → 404 `generation_not_found` info, `GenerationConflict` → 409
   `generation_conflict` warning (contracts/http-api.md → «Маппинг доменных ошибок»).

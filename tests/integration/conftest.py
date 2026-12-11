@@ -9,13 +9,21 @@ import os
 from collections.abc import AsyncIterator
 from pathlib import Path
 
+import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
+from app.main import create_app
+
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
+
+# Larger than the biggest asyncio.gather fan-out in the tests (50 requests, SC-001), so that
+# concurrent requests really hit the database at the same time instead of queueing for a
+# connection.
+TEST_POOL_SIZE = 60
 
 INVARIANT_VIOLATIONS = text(
     """
@@ -87,3 +95,13 @@ async def clean_database(engine: AsyncEngine) -> AsyncIterator[None]:
     async with engine.connect() as conn:
         violations = (await conn.execute(INVARIANT_VIOLATIONS)).all()
     assert violations == [], f"users.balance != SUM(ledger.amount): {violations}"
+
+
+@pytest.fixture
+async def client(migrated_database: str) -> AsyncIterator[httpx.AsyncClient]:
+    """HTTP client wired to the app in-process; no lifespan needed (research.md R3)."""
+    app = create_app(database_url=migrated_database, pool_size=TEST_POOL_SIZE)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client
+    await app.state.engine.dispose()

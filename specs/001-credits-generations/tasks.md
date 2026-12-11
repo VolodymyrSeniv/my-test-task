@@ -175,7 +175,7 @@ README → Polish.
   `payments.payment_id` (1–128 на входе), `amount` — data-model.md `payments.amount`,
   сужено до `StrictInt` 1..1_000_000_000 (research.md R8).
   Commit: `feat: topup request and response schemas`
-- [ ] T018 [US1] Интеграционные тесты в tests/integration/test_topup.py (+ фикстура
+- [X] T018 [US1] Интеграционные тесты в tests/integration/test_topup.py (+ фикстура
   `client` в tests/integration/conftest.py — `app = create_app(database_url=TEST_DATABASE_URL,
   pool_size=60)` (пул ≥ 50 для SC-001), `httpx.AsyncClient(transport=ASGITransport(app))`,
   по завершении `await app.state.engine.dispose()`; lifespan не требуется, research.md R3):

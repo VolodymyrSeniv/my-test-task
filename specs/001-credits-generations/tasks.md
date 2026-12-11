@@ -414,7 +414,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 **Independent Test**: `docker compose up --build` → `curl "localhost:8000/balance?user_id=a11ce000-0000-4000-8000-000000000001"`
 отвечает 200; `docker compose run --rm tests` зелёный.
 
-- [ ] T051 [P] [US5] Создать Dockerfile со стадиями `builder` (Poetry, `poetry install
+- [X] T051 [P] [US5] Создать Dockerfile со стадиями `builder` (Poetry, `poetry install
   --only main --no-root`), `builder-dev` (`poetry install --no-root`), `runtime` (slim,
   `.venv` из `builder`, src/, migrations/, alembic.ini, docker/entrypoint.sh, без Poetry;
   `ENTRYPOINT ["docker/entrypoint.sh"]`, `CMD ["uvicorn", "--factory", "app.main:create_app",
@@ -422,24 +422,31 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   `test` (от `builder-dev`, `poetry run pytest -n 4`) на `python:3.13-slim`, плюс .dockerignore
   (research.md R14).
   Commit: `build: multi-stage Dockerfile on python:3.13-slim`
-- [ ] T052 [P] [US5] Создать docker/entrypoint.sh (исполняемый): `set -e`;
+- [X] T052 [P] [US5] Создать docker/entrypoint.sh (исполняемый): `set -e`;
   `alembic upgrade head`; `exec "$@"` — команду (uvicorn) задаёт `CMD` из T051, а
   `docker compose run app <cmd>` выполнит `<cmd>` после миграций (шаг сида добавляется в
   T066).
   Commit: `build: container entrypoint runs migrations then exec command`
-- [ ] T053 [US5] Дополнить docker-compose.yml: `db` (postgres:16, volume, healthcheck
+- [X] T053 [US5] Дополнить docker-compose.yml: `db` (postgres:16, volume, healthcheck
   `pg_isready`), `app` (target `runtime`, порт 8000, все переменные `Settings` явно в
   `environment:`, без `env_file` — `.env` в контейнерах не используется, `depends_on: db:
   condition: service_healthy`), `tests` (target `test`, профиль `test`, `TEST_DATABASE_URL`
   на `db-test`, `depends_on: db-test: condition: service_healthy`).
   Commit: `build: compose services app, db and tests`
-- [ ] T054 [US5] Добавить в .github/workflows/ci.yml job `docker` (`needs: test`): сборка
+- [X] T054 [US5] Добавить в .github/workflows/ci.yml job `docker` (`needs: test`): сборка
   образов `docker build --target runtime .` и `--target test .` (research.md R16).
   Commit: `ci: docker image build job`
-- [ ] T055 [US5] Проверить: `docker compose up --build -d` → `curl` баланса 200;
+- [X] T055 [US5] Проверить: `docker compose up --build -d` → `curl` баланса 200;
   `docker compose run --rm tests` зелёный; если профиль `test` не активировался
   автоматически — зафиксировать `docker compose --profile test run --rm tests` для README.
   Без коммита (исправления — отдельным `fix:`/`build:` коммитом).
+  *Результат (Compose v5.5.0):* после `docker compose --profile test down -v` и
+  `docker compose up --build -d` — `GET /balance` для alice 200 `{"balance":0,"operations":[]}`,
+  `POST /topup` 200 `credited: true`, затем баланс 100. `docker compose run --rm tests` сам
+  поднимает `db-test` (профиль активируется) — 155 passed; с `--profile test` — так же.
+  Замечено: `docker compose down -v` без `--profile test` не останавливает `db-test`
+  (quickstart → «Сброс» исправлен); у `app` нет healthcheck, поэтому `up --wait` не ждёт
+  готовности uvicorn.
 
 **Checkpoint**: полный прогон зелёный (локально и в контейнере), pre-commit проходит.
 

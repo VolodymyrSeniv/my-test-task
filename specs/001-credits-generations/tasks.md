@@ -288,7 +288,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 **Independent Test**: баланс 10 → генерация 201 (баланс 0) → вторая 402; 50 параллельных
 запросов при балансе на N генераций — успешно ровно N.
 
-- [ ] T031 [P] [US2] Юнит-тесты `GenerationRequest` в tests/unit/test_schemas.py: пустой,
+- [X] T031 [P] [US2] Юнит-тесты `GenerationRequest` в tests/unit/test_schemas.py: пустой,
   слишком длинный, отсутствующий `user_id` → ошибка валидации.
   Commit: `test: generation request validation`
 - [ ] T032 [US2] Реализовать `GenerationRequest`/`GenerationResponse` в src/app/schemas.py:

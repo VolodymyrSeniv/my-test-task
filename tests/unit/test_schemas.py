@@ -3,7 +3,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from app.schemas import TopupRequest
+from app.schemas import GenerationRequest, TopupRequest
 
 USER_ID = "a11ce000-0000-4000-8000-000000000001"
 VALID_TOPUP: dict[str, Any] = {"user_id": USER_ID, "payment_id": "pay-1", "amount": 100}
@@ -58,3 +58,23 @@ def test_valid_topup_is_accepted(body: dict[str, Any]) -> None:
 def test_invalid_topup_is_rejected(body: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         TopupRequest.model_validate(body)
+
+
+def test_valid_generation_request_is_accepted() -> None:
+    request = GenerationRequest.model_validate({"user_id": USER_ID})
+
+    assert request.model_dump(mode="json") == {"user_id": USER_ID}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param({"user_id": ""}, id="user-id-empty"),
+        pytest.param({"user_id": "alice"}, id="user-id-not-uuid"),
+        pytest.param({"user_id": 42}, id="user-id-number"),
+        pytest.param({}, id="user-id-missing"),
+    ],
+)
+def test_invalid_generation_request_is_rejected(body: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        GenerationRequest.model_validate(body)

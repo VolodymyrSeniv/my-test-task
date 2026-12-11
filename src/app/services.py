@@ -150,8 +150,13 @@ async def complete_generation(
         ).one_or_none()
         if current is None:
             raise GenerationNotFound("no generation with this id")
-        if decide_complete(current.status, ok) is CompleteDecision.CONFLICT:
+        decision = decide_complete(current.status, ok)
+        if decision is CompleteDecision.CONFLICT:
             raise GenerationConflict(f"generation is already {current.status}")
+        if decision is CompleteDecision.APPLY:
+            # Still pending although the conditional UPDATE matched nothing: the data or
+            # the locking is broken. Fail loudly instead of answering 200.
+            raise RuntimeError(f"generation {generation_id} is pending but was not updated")
         return CompleteResult(id=generation_id, user_id=current.user_id, status=current.status)
     if not ok:
         # scalar_one: every generation has a charge, so a refund that credits nobody is a

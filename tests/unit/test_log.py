@@ -213,3 +213,16 @@ def test_uvicorn_color_message_is_not_logged() -> None:
 
     assert data["message"] == "Uvicorn running"
     assert "color_message" not in data
+
+
+def test_extra_fields_cannot_overwrite_core_fields() -> None:
+    """A library's extra={"level": ...} must not break level-based filtering of the JSON."""
+    record = _record(request_id="req-1")
+    record.__dict__.update(level="high", logger="spoofed", ts="yesterday")
+
+    data = json.loads(JsonFormatter().format(record))
+
+    assert data["level"] == "INFO"
+    assert data["logger"] == "app.test"
+    assert datetime.fromisoformat(data["ts"]).utcoffset() is not None
+    assert data["request_id"] == "req-1"

@@ -5,6 +5,24 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 
+# Values of generations.status and ledger.type (data-model.md). The CHECK constraints in the
+# schema (migration 0001) list the same strings; a JSON response carries the bare value.
+class GenerationStatus(StrEnum):
+    """Status of a generation: pending until the provider reports done or failed."""
+
+    PENDING = "pending"
+    DONE = "done"
+    FAILED = "failed"
+
+
+class OperationType(StrEnum):
+    """Kind of a ledger operation: a topup, a generation charge or its refund."""
+
+    TOPUP = "topup"
+    CHARGE = "charge"
+    REFUND = "refund"
+
+
 class DomainError(Exception):
     """An expected business failure; mapped to a 4xx response."""
 
@@ -49,14 +67,14 @@ class CompleteDecision(StrEnum):
     CONFLICT = "conflict"
 
 
-def decide_complete(status: str, ok: bool) -> CompleteDecision:
+def decide_complete(status: GenerationStatus, ok: bool) -> CompleteDecision:
     """What a provider result means for a generation in the given status (data-model.md).
 
     pending -> apply; a final status that matches the result -> noop (a replay);
     a final status that contradicts it -> conflict.
     """
-    if status == "pending":
+    if status is GenerationStatus.PENDING:
         return CompleteDecision.APPLY
-    if (status == "done") == ok:
+    if (status is GenerationStatus.DONE) == ok:
         return CompleteDecision.NOOP
     return CompleteDecision.CONFLICT

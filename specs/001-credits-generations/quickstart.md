@@ -64,11 +64,12 @@ PostgreSQL), покрытие ≥ 90% по ветвям, иначе `--cov-fail-
 ## 5. Тесты локально
 
 ```bash
-docker compose --profile test up -d db-test
-TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5433/credits_test poetry run pytest
+docker compose --profile test up -d --wait db-test
+TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5433/credits_test poetry run pytest -n 4
 ```
 
-Без `TEST_DATABASE_URL` интеграционные тесты падают с явной ошибкой (не пропускаются).
+Каждый xdist-воркер работает в своей БД (`credits_test_gw0…gw3`). Без `TEST_DATABASE_URL`
+интеграционные тесты падают с явной ошибкой (не пропускаются).
 
 ## 6. Сброс
 

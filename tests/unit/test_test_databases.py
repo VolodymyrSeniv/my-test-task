@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy import make_url
 
-from tests.integration.databases import is_test_database, worker_database_url
+from tests.integration.databases import alembic_config, is_test_database, worker_database_url
 
 BASE = "postgresql+asyncpg://postgres:secret@localhost:5433/credits_test"
 
@@ -33,3 +33,10 @@ def test_without_xdist_the_base_database_is_used() -> None:
 )
 def test_only_databases_named_test_are_accepted(url: str, expected: bool) -> None:
     assert is_test_database(url) is expected
+
+
+def test_alembic_config_keeps_percent_encoded_url_intact() -> None:
+    # ConfigParser interpolation would choke on '%': a password with '@' is '%40' in a URL.
+    url = "postgresql+asyncpg://postgres:p%40ss@localhost:5433/credits_test_gw0"
+
+    assert alembic_config(url).get_main_option("sqlalchemy.url") == url

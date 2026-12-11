@@ -258,6 +258,8 @@ async def get_balance(session: AsyncSession, user_id: uuid.UUID) -> BalanceResul
                 generation_id=row.generation_id,
                 created_at=row.created_at,
             )
+            # LEFT JOIN gives one row of NULLs for a user without ledger entries.
             for row in rows
+            if row.id is not None
         ],
     )

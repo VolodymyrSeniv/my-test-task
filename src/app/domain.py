@@ -73,8 +73,9 @@ def decide_complete(status: GenerationStatus, ok: bool) -> CompleteDecision:
     pending -> apply; a final status that matches the result -> noop (a replay);
     a final status that contradicts it -> conflict.
     """
-    if status is GenerationStatus.PENDING:
+    # == rather than is: a StrEnum member and the plain database string compare equal.
+    if status == GenerationStatus.PENDING:
         return CompleteDecision.APPLY
-    if (status is GenerationStatus.DONE) == ok:
+    if (status == GenerationStatus.DONE) == ok:
         return CompleteDecision.NOOP
     return CompleteDecision.CONFLICT

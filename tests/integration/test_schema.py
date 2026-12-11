@@ -8,10 +8,12 @@ from collections.abc import AsyncIterator
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 pytestmark = pytest.mark.integration
+
+U1 = uuid.UUID("a11ce000-0000-4000-8000-000000000001")
 
 
 @pytest.fixture
@@ -25,12 +27,12 @@ async def conn(engine: AsyncEngine) -> AsyncIterator[AsyncConnection]:
 
 
 async def _user_payment_generation(conn: AsyncConnection) -> uuid.UUID:
-    await conn.execute(text("INSERT INTO users (id) VALUES ('u1')"))
+    await conn.execute(text(f"INSERT INTO users (id) VALUES ('{U1}')"))
     await conn.execute(
-        text("INSERT INTO payments (payment_id, user_id, amount) VALUES ('p1', 'u1', 100)")
+        text(f"INSERT INTO payments (payment_id, user_id, amount) VALUES ('p1', '{U1}', 100)")
     )
     result = await conn.execute(
-        text("INSERT INTO generations (user_id) VALUES ('u1') RETURNING id")
+        text(f"INSERT INTO generations (user_id) VALUES ('{U1}') RETURNING id")
     )
     generation_id: uuid.UUID = result.scalar_one()
     return generation_id
@@ -46,7 +48,7 @@ async def _insert_ledger(
     await conn.execute(
         text(
             "INSERT INTO ledger (user_id, type, amount, payment_id, generation_id) "
-            "VALUES ('u1', :type, :amount, :payment_id, :generation_id)"
+            f"VALUES ('{U1}', :type, :amount, :payment_id, :generation_id)"
         ),
         {"type": type_, "amount": amount, "payment_id": payment_id, "generation_id": generation_id},
     )
@@ -57,7 +59,9 @@ async def test_new_user_starts_with_zero_balance_and_generation_is_pending(
 ) -> None:
     generation_id = await _user_payment_generation(conn)
 
-    balance = (await conn.execute(text("SELECT balance FROM users WHERE id = 'u1'"))).scalar_one()
+    balance = (
+        await conn.execute(text(f"SELECT balance FROM users WHERE id = '{U1}'"))
+    ).scalar_one()
     status = (
         await conn.execute(
             text("SELECT status FROM generations WHERE id = :id"), {"id": generation_id}
@@ -68,20 +72,25 @@ async def test_new_user_starts_with_zero_balance_and_generation_is_pending(
     assert status == "pending"
 
 
+async def test_user_id_must_be_a_uuid(conn: AsyncConnection) -> None:
+    with pytest.raises(DBAPIError):
+        await conn.execute(text("INSERT INTO users (id) VALUES ('alice')"))
+
+
 async def test_balance_cannot_go_negative(conn: AsyncConnection) -> None:
-    await conn.execute(text("INSERT INTO users (id) VALUES ('u1')"))
+    await conn.execute(text(f"INSERT INTO users (id) VALUES ('{U1}')"))
 
     with pytest.raises(IntegrityError):
-        await conn.execute(text("UPDATE users SET balance = balance - 1 WHERE id = 'u1'"))
+        await conn.execute(text(f"UPDATE users SET balance = balance - 1 WHERE id = '{U1}'"))
 
 
 @pytest.mark.parametrize("amount", [0, -1])
 async def test_payment_amount_must_be_positive(conn: AsyncConnection, amount: int) -> None:
-    await conn.execute(text("INSERT INTO users (id) VALUES ('u1')"))
+    await conn.execute(text(f"INSERT INTO users (id) VALUES ('{U1}')"))
 
     with pytest.raises(IntegrityError):
         await conn.execute(
-            text("INSERT INTO payments (payment_id, user_id, amount) VALUES ('p1', 'u1', :a)"),
+            text(f"INSERT INTO payments (payment_id, user_id, amount) VALUES ('p1', '{U1}', :a)"),
             {"a": amount},
         )
 
@@ -91,7 +100,7 @@ async def test_payment_id_is_unique(conn: AsyncConnection) -> None:
 
     with pytest.raises(IntegrityError):
         await conn.execute(
-            text("INSERT INTO payments (payment_id, user_id, amount) VALUES ('p1', 'u1', 100)")
+            text(f"INSERT INTO payments (payment_id, user_id, amount) VALUES ('p1', '{U1}', 100)")
         )
 
 

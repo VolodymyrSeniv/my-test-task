@@ -76,7 +76,10 @@ async def post_generation(
     )
 
 
-@router.post("/generations/{generation_id}/complete")
+@router.post(
+    "/generations/{generation_id}/complete",
+    responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
+)
 async def post_complete(
     generation_id: uuid.UUID, body: CompleteRequest, session: Session
 ) -> CompleteResponse:

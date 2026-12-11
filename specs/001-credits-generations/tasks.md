@@ -98,7 +98,7 @@ README → Polish.
   единственный источник уровня лога для доменных 4xx (contracts/http-api.md; его использует
   `request.finished`, обработчик ошибки сам не логирует, research.md R9).
   Commit: `feat: domain exceptions and HTTP error mapping`
-- [ ] T008 Включить порог покрытия в pyproject.toml: `addopts = "--cov=app --cov-branch
+- [X] T008 Включить порог покрытия в pyproject.toml: `addopts = "--cov=app --cov-branch
   --cov-fail-under=90 --cov-report=term-missing"` в `[tool.pytest.ini_options]` и
   `[tool.coverage.report] exclude_also = ['if __name__ == .__main__.:']` (research.md R13,
   конституция IV). Первый момент, когда есть код и тесты к нему; с этого коммита порог

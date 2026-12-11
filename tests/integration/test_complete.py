@@ -10,6 +10,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app import services
+from app.domain import CompleteDecision
 from app.main import create_app
 from tests.settings import make_settings
 
@@ -197,6 +199,26 @@ async def test_complete_for_unknown_generation_returns_404(
     assert response.json()["code"] == "generation_not_found"
     for table in ("users", "generations", "ledger"):
         assert await _rows(engine, f"SELECT * FROM {table}") == []
+
+
+async def test_apply_decision_without_a_transition_is_an_error(
+    migrated_database: str, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """research.md R6: "apply" after the conditional UPDATE found nothing means a broken state.
+
+    It must fail (500, rolled back), not answer 200 as if it were a harmless repeat.
+    """
+    app = create_app(make_settings(migrated_database, db_pool_size=2))
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        generation_id = await _pending_generation(client)
+        await client.post(f"/generations/{generation_id}/complete", json={"ok": True})
+        monkeypatch.setattr(services, "decide_complete", lambda status, ok: CompleteDecision.APPLY)
+        response = await client.post(f"/generations/{generation_id}/complete", json={"ok": True})
+    await app.state.engine.dispose()
+
+    assert response.status_code == 500
+    assert await _rows(engine, "SELECT status FROM generations") == [("done",)]
 
 
 @pytest.mark.parametrize(

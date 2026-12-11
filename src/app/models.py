@@ -36,7 +36,7 @@ class User(Base):
     __tablename__ = "users"
     __table_args__ = (CheckConstraint("balance >= 0", name="users_balance_non_negative"),)
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
     balance: Mapped[int] = mapped_column(BigInteger, server_default="0")
 
 
@@ -45,7 +45,7 @@ class Payment(Base):
     __table_args__ = (CheckConstraint("amount > 0", name="payments_amount_positive"),)
 
     payment_id: Mapped[str] = mapped_column(Text, primary_key=True)
-    user_id: Mapped[str] = mapped_column(Text, ForeignKey("users.id"))
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
     amount: Mapped[int] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = _created_at()
 
@@ -59,7 +59,7 @@ class Generation(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         Uuid, primary_key=True, server_default=text("gen_random_uuid()")
     )
-    user_id: Mapped[str] = mapped_column(Text, ForeignKey("users.id"))
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
     status: Mapped[str] = mapped_column(Text, server_default="pending")
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -100,7 +100,7 @@ class LedgerEntry(Base):
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
-    user_id: Mapped[str] = mapped_column(Text, ForeignKey("users.id"))
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
     type: Mapped[str] = mapped_column(Text)
     amount: Mapped[int] = mapped_column(BigInteger)
     payment_id: Mapped[str | None] = mapped_column(Text, ForeignKey("payments.payment_id"))

@@ -14,7 +14,8 @@ Request:
 
 - `user_id`: UUID — принимается любая стандартная запись (регистр, `{…}`, `urn:uuid:`, без
   дефисов), в ответах всегда канонический вид `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx` в нижнем
-  регистре; `payment_id`: строка 1–128 без NUL; `amount`: строго целое, `1..1_000_000_000`.
+  регистре; `payment_id`: строка 1–128 без NUL; `amount`: строго целое, `1..MAX_TOPUP_AMOUNT` (по умолчанию 1_000_000_000; выше → 422
+  того же формата FastAPI с `loc: ["body", "amount"]`).
 
 | Статус | Когда | Тело |
 |--------|-------|------|
@@ -29,8 +30,8 @@ Request: `{ "user_id": "a11ce000-0000-4000-8000-000000000001" }` (`user_id` — 
 
 | Статус | Когда | Тело |
 |--------|-------|------|
-| 201 | списано 10, задача создана | `{"id": "<uuid>","user_id","status": "pending","balance"}` |
-| 402 | баланс < 10 или пользователь неизвестен | `{"detail", "code": "insufficient_credits"}` |
+| 201 | списано `GENERATION_COST` (по умолчанию 10), задача создана | `{"id": "<uuid>","user_id","status": "pending","balance"}` |
+| 402 | баланс < `GENERATION_COST` или пользователь неизвестен | `{"detail", "code": "insufficient_credits"}` |
 | 422 | невалидное тело (в т.ч. `user_id` не UUID) | FastAPI validation |
 
 ## POST /generations/{id}/complete
@@ -39,7 +40,7 @@ Request: `{ "user_id": "a11ce000-0000-4000-8000-000000000001" }` (`user_id` — 
 
 | Статус | Когда | Тело |
 |--------|-------|------|
-| 200 | переход применён (`done` или `failed` + возврат) | `{"id","user_id","status"}` |
+| 200 | переход применён (`done` или `failed` + возврат суммы списания этой задачи) | `{"id","user_id","status"}` |
 | 200 | повтор с тем же результатом — без изменений | `{"id","user_id","status"}` |
 | 404 | задачи нет | `{"detail", "code": "generation_not_found"}` |
 | 409 | результат противоречит финальному статусу | `{"detail", "code": "generation_conflict"}` |

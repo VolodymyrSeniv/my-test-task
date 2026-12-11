@@ -301,7 +301,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   неизвестный пользователь → 402 и ни одной записи в БД; 50 одновременных запросов при
   балансе 30 → ровно 3 × 201, 47 × 402, итоговый баланс 0 (SC-001).
   Commit: `test: start generation charges 10 credits atomically or returns 402`
-- [ ] T034 [US2] Реализовать `start_generation(session, user_id)` в src/app/services.py:
+- [X] T034 [US2] Реализовать `start_generation(session, user_id)` в src/app/services.py:
   `UPDATE users SET balance = balance - :cost WHERE id = :uid AND balance >= :cost
   RETURNING balance`; нет строки → `InsufficientCredits`; иначе `INSERT generations
   RETURNING id` + `INSERT ledger` `charge` (research.md R5); `POST /generations` → 201 в

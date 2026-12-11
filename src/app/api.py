@@ -4,7 +4,7 @@ from fastapi import APIRouter
 
 from app import services
 from app.db import Session
-from app.schemas import TopupRequest, TopupResponse
+from app.schemas import GenerationRequest, GenerationResponse, TopupRequest, TopupResponse
 
 router = APIRouter()
 
@@ -17,4 +17,12 @@ async def post_topup(body: TopupRequest, session: Session) -> TopupResponse:
         payment_id=body.payment_id,
         credited=result.credited,
         balance=result.balance,
+    )
+
+
+@router.post("/generations", status_code=201)
+async def post_generation(body: GenerationRequest, session: Session) -> GenerationResponse:
+    result = await services.start_generation(session, body.user_id)
+    return GenerationResponse(
+        id=result.id, user_id=result.user_id, status=result.status, balance=result.balance
     )

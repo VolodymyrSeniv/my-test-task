@@ -220,3 +220,19 @@ async def test_server_error_response_without_exception_is_logged_as_error(
     assert record.levelno == logging.ERROR
     assert record.__dict__["status"] == 503
     assert record.exc_info is None
+
+
+async def test_empty_request_id_header_is_replaced_by_a_generated_one(
+    client: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    response = await _balance_with_header(client, "")
+
+    generated = response.headers["X-Request-ID"]
+    assert re.fullmatch(r"[0-9a-f]{32}", generated)
+    assert _finished(caplog).__dict__["request_id"] == generated
+
+
+async def _balance_with_header(client: httpx.AsyncClient, value: str) -> httpx.Response:
+    return await client.get(
+        "/balance", params={"user_id": str(ALICE)}, headers={"X-Request-ID": value}
+    )

@@ -1,5 +1,6 @@
 """Domain rules that do not touch the database."""
 
+import uuid
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -28,7 +29,7 @@ class GenerationConflict(DomainError):
 
 @dataclass(frozen=True)
 class PaymentDetails:
-    user_id: str
+    user_id: uuid.UUID
     amount: int
 
 

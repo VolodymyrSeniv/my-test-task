@@ -22,7 +22,7 @@ def _created_at() -> sa.Column[sa.DateTime]:
 def upgrade() -> None:
     op.create_table(
         "users",
-        sa.Column("id", sa.Text(), primary_key=True),
+        sa.Column("id", sa.Uuid(), primary_key=True),
         sa.Column("balance", sa.BigInteger(), nullable=False, server_default="0"),
         sa.CheckConstraint("balance >= 0", name="users_balance_non_negative"),
     )
@@ -30,7 +30,7 @@ def upgrade() -> None:
     op.create_table(
         "payments",
         sa.Column("payment_id", sa.Text(), primary_key=True),
-        sa.Column("user_id", sa.Text(), sa.ForeignKey("users.id"), nullable=False),
+        sa.Column("user_id", sa.Uuid(), sa.ForeignKey("users.id"), nullable=False),
         sa.Column("amount", sa.BigInteger(), nullable=False),
         _created_at(),
         sa.CheckConstraint("amount > 0", name="payments_amount_positive"),
@@ -39,7 +39,7 @@ def upgrade() -> None:
     op.create_table(
         "generations",
         sa.Column("id", sa.Uuid(), primary_key=True, server_default=sa.text("gen_random_uuid()")),
-        sa.Column("user_id", sa.Text(), sa.ForeignKey("users.id"), nullable=False),
+        sa.Column("user_id", sa.Uuid(), sa.ForeignKey("users.id"), nullable=False),
         sa.Column("status", sa.Text(), nullable=False, server_default="pending"),
         _created_at(),
         sa.Column(
@@ -56,7 +56,7 @@ def upgrade() -> None:
     op.create_table(
         "ledger",
         sa.Column("id", sa.BigInteger(), sa.Identity(always=True), primary_key=True),
-        sa.Column("user_id", sa.Text(), sa.ForeignKey("users.id"), nullable=False),
+        sa.Column("user_id", sa.Uuid(), sa.ForeignKey("users.id"), nullable=False),
         sa.Column("type", sa.Text(), nullable=False),
         sa.Column("amount", sa.BigInteger(), nullable=False),
         sa.Column("payment_id", sa.Text(), sa.ForeignKey("payments.payment_id"), nullable=True),

@@ -4,6 +4,7 @@ Every data change is a single SQL statement computed by PostgreSQL (constitution
 reading a value into Python, changing it and writing it back.
 """
 
+import uuid
 from dataclasses import dataclass
 
 from sqlalchemy import insert, select, update
@@ -20,7 +21,9 @@ class TopupResult:
     balance: int
 
 
-async def topup(session: AsyncSession, user_id: str, payment_id: str, amount: int) -> TopupResult:
+async def topup(
+    session: AsyncSession, user_id: uuid.UUID, payment_id: str, amount: int
+) -> TopupResult:
     # The user row must exist for the foreign keys; created only by a topup (FR-005).
     await session.execute(pg_insert(User).values(id=user_id).on_conflict_do_nothing())
     # The unique payment_id serializes concurrent replays: a second INSERT waits for the

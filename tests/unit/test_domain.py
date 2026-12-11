@@ -57,3 +57,19 @@ def test_decide_complete_covers_every_status_and_result(
 ) -> None:
     """The table in data-model.md, "Status transitions"."""
     assert decide_complete(status, ok) is decision
+
+
+@pytest.mark.parametrize(
+    ("status", "ok", "decision"),
+    [
+        pytest.param("pending", True, CompleteDecision.APPLY, id="pending"),
+        pytest.param("done", True, CompleteDecision.NOOP, id="done-same-result"),
+        pytest.param("failed", True, CompleteDecision.CONFLICT, id="failed-contradicted"),
+    ],
+)
+def test_decide_complete_accepts_the_plain_database_string(
+    status: str, ok: bool, decision: CompleteDecision
+) -> None:
+    """Generation.status comes from the database as str; a caller that forgets to wrap it in
+    GenerationStatus must still get the right decision, not a silent CONFLICT."""
+    assert decide_complete(status, ok) is decision  # type: ignore[arg-type]

@@ -4,7 +4,12 @@ import os
 
 
 def database_url() -> str:
-    return os.environ["DATABASE_URL"]
+    try:
+        return os.environ["DATABASE_URL"]
+    except KeyError:
+        raise RuntimeError(
+            "DATABASE_URL is not set (e.g. postgresql+asyncpg://user:pass@host:5432/db)"
+        ) from None
 
 
 def db_pool_size() -> int:

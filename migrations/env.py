@@ -6,18 +6,19 @@ schema already at head.
 """
 
 import asyncio
-import os
 
 from alembic import context
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app import config
+
 MIGRATION_LOCK_KEY = 72_163_001
 
 
 def _database_url() -> str:
-    return context.config.get_main_option("sqlalchemy.url") or os.environ["DATABASE_URL"]
+    return context.config.get_main_option("sqlalchemy.url") or config.database_url()
 
 
 def _run_migrations(connection: Connection) -> None:

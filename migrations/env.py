@@ -12,13 +12,14 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app import config
+from app.settings import Settings
 
 MIGRATION_LOCK_KEY = 72_163_001
 
 
 def _database_url() -> str:
-    return context.config.get_main_option("sqlalchemy.url") or config.database_url()
+    """The caller's sqlalchemy.url (the tests set it), otherwise Settings (constitution XIV)."""
+    return context.config.get_main_option("sqlalchemy.url") or str(Settings().database_url)
 
 
 def _run_migrations(connection: Connection) -> None:

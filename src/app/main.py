@@ -7,10 +7,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app import config
 from app.api import router
 from app.domain import DomainError
 from app.errors import error_info
+from app.settings import Settings
 
 
 async def _domain_error_handler(request: Request, exc: Exception) -> JSONResponse:
@@ -27,13 +27,17 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     await app.state.engine.dispose()
 
 
-def create_app(database_url: str | None = None, pool_size: int | None = None) -> FastAPI:
-    """Build the app; the engine is created here, not in lifespan (research.md R3)."""
-    engine = create_async_engine(
-        database_url if database_url is not None else config.database_url(),
-        pool_size=pool_size if pool_size is not None else config.db_pool_size(),
-    )
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Build the app; the engine is created here, not in lifespan (research.md R3).
+
+    Without settings they are read now, at process start, so bad configuration stops the
+    process before it serves anything (constitution XIV).
+    """
+    if settings is None:
+        settings = Settings()
+    engine = create_async_engine(str(settings.database_url), pool_size=settings.db_pool_size)
     app = FastAPI(title="Credits and generations", lifespan=_lifespan)
+    app.state.settings = settings
     app.state.engine = engine
     app.state.sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
     app.include_router(router)

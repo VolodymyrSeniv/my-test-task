@@ -5,6 +5,9 @@ import httpx
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.orm import SessionTransaction
+
+from app.main import create_app
 
 pytestmark = pytest.mark.integration
 
@@ -29,8 +32,9 @@ async def test_topup_credits_balance_and_records_ledger_entry(
         "credited": True,
         "balance": 100,
     }
-    # Read right after the response from another connection: the transaction must already
-    # be committed when the response is sent (research.md R3).
+    # Read from another connection. Not proof that the commit precedes the response:
+    # httpx.ASGITransport returns only after the app has fully finished. See
+    # test_failed_commit_never_returns_200 for that.
     assert await _rows(engine, "SELECT id, balance FROM users") == [("alice", 100)]
     assert await _rows(engine, "SELECT payment_id, user_id, amount FROM payments") == [
         ("pay-1", "alice", 100)
@@ -128,3 +132,31 @@ async def test_payment_id_reused_with_different_data_returns_409(
         ("pay-1", "alice", 100)
     ]
     assert await _rows(engine, "SELECT count(*) FROM ledger") == [(1,)]
+
+
+async def test_failed_commit_never_returns_200(
+    migrated_database: str, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The commit happens before the response is sent (research.md R3).
+
+    If the dependency committed after sending (FastAPI's default "request" scope), the
+    client would already have 200 when the commit fails. `async with session.begin()`
+    commits through the sync SessionTransaction.commit, not AsyncSession.commit, so that is
+    the method made to fail here.
+    """
+
+    def failing_commit(self: SessionTransaction) -> None:
+        raise RuntimeError("commit failed")
+
+    monkeypatch.setattr(SessionTransaction, "commit", failing_commit)
+    app = create_app(database_url=migrated_database, pool_size=5)
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/topup", json={"user_id": "alice", "payment_id": "pay-1", "amount": 100}
+        )
+    await app.state.engine.dispose()
+
+    assert response.status_code == 500
+    for table in ("users", "payments", "ledger"):
+        assert await _rows(engine, f"SELECT * FROM {table}") == []

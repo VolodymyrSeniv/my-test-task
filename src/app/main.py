@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.api import router
 from app.domain import DomainError
 from app.errors import error_info
+from app.log import configure_logging
 from app.settings import Settings
 
 
@@ -22,9 +23,12 @@ async def _domain_error_handler(request: Request, exc: Exception) -> JSONRespons
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    yield
-    # Close pooled connections cleanly instead of dropping them when the loop stops.
-    await app.state.engine.dispose()
+    settings: Settings = app.state.settings
+    # Logging runs for the whole life of the process; the queue is drained on shutdown.
+    with configure_logging(settings.log_level):
+        yield
+        # Close pooled connections cleanly instead of dropping them when the loop stops.
+        await app.state.engine.dispose()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

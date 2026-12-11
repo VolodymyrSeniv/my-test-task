@@ -6,11 +6,15 @@ on; nothing else reads the environment.
 
 from typing import Annotated, Literal
 
-from pydantic import PositiveInt, PostgresDsn, UrlConstraints
+from pydantic import Field, PositiveInt, PostgresDsn, UrlConstraints
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # The app uses an async engine, so only the asyncpg driver works.
 AsyncpgDsn = Annotated[PostgresDsn, UrlConstraints(allowed_schemes=["postgresql+asyncpg"])]
+
+# One operation moves at most 1e9 credits, so a balance cannot overflow BIGINT in practice
+# (spec Assumptions). A validation bound, not a configuration value.
+Credits = Annotated[PositiveInt, Field(le=1_000_000_000)]
 
 
 class Settings(BaseSettings):
@@ -22,5 +26,5 @@ class Settings(BaseSettings):
     database_url: AsyncpgDsn
     db_pool_size: PositiveInt = 10
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
-    generation_cost: PositiveInt = 10
-    max_topup_amount: PositiveInt = 1_000_000_000
+    generation_cost: Credits = 10
+    max_topup_amount: Credits = 1_000_000_000

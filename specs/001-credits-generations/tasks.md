@@ -271,7 +271,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   `actions/setup-python` с `cache: poetry` (Poetry ставится до setup-python) (research.md
   R16).
   Commit: `ci: fail-fast workflow with lint, typecheck and test jobs`
-- [ ] T030 Проверить: `poetry run pytest -n 4` и `poetry run pytest` зелёные, покрытие ≥ 90%;
+- [X] T030 Проверить: `poetry run pytest -n 4` и `poetry run pytest` зелёные, покрытие ≥ 90%;
   `docker compose --profile test exec db-test psql -U postgres -lqt` показывает
   `credits_test_gw0…gw3`; workflow — валидный YAML (`python -c "import yaml…"`); прогон в
   GitHub Actions — после push ветки. Без коммита.

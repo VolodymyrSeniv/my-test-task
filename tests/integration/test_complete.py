@@ -187,6 +187,18 @@ async def test_concurrent_contradicting_results_apply_exactly_one(
     assert await _rows(engine, "SELECT balance FROM users") == [(10 * len(refunded),)]
 
 
+@pytest.mark.parametrize("ok", [True, False])
+async def test_complete_for_unknown_generation_returns_404(
+    client: httpx.AsyncClient, engine: AsyncEngine, ok: bool
+) -> None:
+    response = await client.post(f"/generations/{uuid.uuid4()}/complete", json={"ok": ok})
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "generation_not_found"
+    for table in ("users", "generations", "ledger"):
+        assert await _rows(engine, f"SELECT * FROM {table}") == []
+
+
 @pytest.mark.parametrize(
     ("path_id", "body"),
     [

@@ -163,7 +163,7 @@ README → Polish.
   tests/unit/test_domain.py: те же `user_id`/`amount` → duplicate; другой `user_id` или
   `amount` → conflict (research.md R4).
   Commit: `test: compare_payment detects duplicate and conflicting payment replays`
-- [ ] T015 [US1] Реализовать `compare_payment` в src/app/domain.py.
+- [X] T015 [US1] Реализовать `compare_payment` в src/app/domain.py.
   Commit: `feat: compare_payment for payment_id replays`
 - [ ] T016 [P] [US1] Юнит-тесты схемы `TopupRequest` в tests/unit/test_schemas.py: 422-кейсы
   — `amount` 0, отрицательный, дробный (`10.5` и `10.0`), строка `"10"`, `true`,

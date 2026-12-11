@@ -1,5 +1,8 @@
 """Domain rules that do not touch the database."""
 
+from dataclasses import dataclass
+from enum import StrEnum
+
 GENERATION_COST = 10
 
 
@@ -21,3 +24,21 @@ class GenerationNotFound(DomainError):
 
 class GenerationConflict(DomainError):
     """The reported result contradicts the generation's final status."""
+
+
+@dataclass(frozen=True)
+class PaymentDetails:
+    user_id: str
+    amount: int
+
+
+class PaymentReplay(StrEnum):
+    DUPLICATE = "duplicate"
+    CONFLICT = "conflict"
+
+
+def compare_payment(existing: PaymentDetails, requested: PaymentDetails) -> PaymentReplay:
+    """Classify a topup whose payment_id was already processed."""
+    if existing == requested:
+        return PaymentReplay.DUPLICATE
+    return PaymentReplay.CONFLICT

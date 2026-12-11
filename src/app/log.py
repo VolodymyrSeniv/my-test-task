@@ -14,8 +14,9 @@ from typing import Any, TextIO
 # The current request's id; set by the request middleware, None outside a request.
 request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
 
-# Loggers uvicorn configures with its own plain-text handlers.
-_UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
+# Loggers uvicorn configures with its own plain-text handlers. Not uvicorn.access: the app
+# runs with --no-access-log (request.finished replaces it), which leaves that logger silent.
+_UVICORN_LOGGERS = ("uvicorn", "uvicorn.error")
 
 # Attributes every LogRecord has; anything else on a record came from `extra`.
 _RECORD_ATTRIBUTES = frozenset(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}

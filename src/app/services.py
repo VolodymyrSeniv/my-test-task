@@ -11,8 +11,15 @@ from sqlalchemy import insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain import PaymentConflict, PaymentDetails, PaymentReplay, compare_payment
-from app.models import LedgerEntry, Payment, User
+from app.domain import (
+    GENERATION_COST,
+    InsufficientCredits,
+    PaymentConflict,
+    PaymentDetails,
+    PaymentReplay,
+    compare_payment,
+)
+from app.models import Generation, LedgerEntry, Payment, User
 
 
 @dataclass(frozen=True)
@@ -66,3 +73,40 @@ async def topup(
         )
     )
     return TopupResult(credited=True, balance=balance)
+
+
+@dataclass(frozen=True)
+class GenerationResult:
+    id: uuid.UUID
+    user_id: uuid.UUID
+    status: str
+    balance: int
+
+
+async def start_generation(session: AsyncSession, user_id: uuid.UUID) -> GenerationResult:
+    # One conditional UPDATE both checks and charges: concurrent requests queue on the row
+    # lock and each re-checks `balance >= cost` after the previous one commits
+    # (research.md R5). No row means not enough credits or no such user; nothing is written.
+    balance = (
+        await session.execute(
+            update(User)
+            .where(User.id == user_id, User.balance >= GENERATION_COST)
+            .values(balance=User.balance - GENERATION_COST)
+            .returning(User.balance)
+        )
+    ).scalar_one_or_none()
+    if balance is None:
+        raise InsufficientCredits("not enough credits to start a generation")
+    generation = (
+        await session.execute(
+            insert(Generation).values(user_id=user_id).returning(Generation.id, Generation.status)
+        )
+    ).one()
+    await session.execute(
+        insert(LedgerEntry).values(
+            user_id=user_id, type="charge", amount=-GENERATION_COST, generation_id=generation.id
+        )
+    )
+    return GenerationResult(
+        id=generation.id, user_id=user_id, status=generation.status, balance=balance
+    )

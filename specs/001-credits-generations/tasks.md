@@ -258,7 +258,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   создаёт `credits_test_<worker>`, если её нет (`CREATE DATABASE` вне транзакции), затем
   `DROP SCHEMA`/миграции уже в базе воркера (research.md R15).
   Commit: `chore: per-worker databases for pytest-xdist`
-- [ ] T029 Создать .github/workflows/ci.yml: jobs `lint` (ruff check, ruff format --check) →
+- [X] T029 Создать .github/workflows/ci.yml: jobs `lint` (ruff check, ruff format --check) →
   `typecheck` (`needs: lint`, mypy) → `test` (`needs: typecheck`): Python 3.13, Poetry,
   `poetry install`; БД — `docker compose --profile test up -d --wait db-test` (не service
   container — одна конфигурация локально и в CI); шаг Tests —

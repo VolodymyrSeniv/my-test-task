@@ -154,3 +154,26 @@ async def test_run_seeds_the_database_from_settings(
     await run()
 
     await _assert_demo_data(engine)
+
+
+async def test_demo_scenario_holds_for_a_configured_generation_cost(engine: AsyncEngine) -> None:
+    """With GENERATION_COST=20 the seed must still succeed (a failed seed stops the app
+    container) and keep the scenario: bob has exactly one generation's worth, carol can run
+    all three. Amounts follow the cost: bob = c, carol = 3c + 15 -> 10 / 45 at c = 10."""
+    sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
+    async with sessionmaker() as session, session.begin():
+        await seed(session, generation_cost=20)
+
+    assert await _rows(engine, "SELECT id, balance FROM users ORDER BY id") == [
+        (ALICE, 100),
+        (BOB, 20),
+        (CAROL, 35),
+    ]
+    assert await _rows(engine, "SELECT payment_id, amount FROM payments ORDER BY payment_id") == [
+        ("demo-alice-1", 100),
+        ("demo-bob-1", 20),
+        ("demo-carol-1", 75),
+    ]
+    assert await _rows(
+        engine, f"SELECT type, amount FROM ledger WHERE user_id = '{CAROL}' ORDER BY id"
+    ) == [("topup", 75), ("charge", -20), ("charge", -20), ("charge", -20), ("refund", 20)]

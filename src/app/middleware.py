@@ -6,6 +6,7 @@ here would not reach it reliably.
 
 import json
 import logging
+import re
 import time
 import uuid
 from contextvars import ContextVar
@@ -18,6 +19,9 @@ from app.log import request_id
 logger = logging.getLogger("app.request")
 
 _HEADER = b"x-request-id"
+# The client's id is echoed and stamped on every log record of the request, so only a short,
+# plain form is accepted (contracts/http-api.md); anything else gets a generated id.
+_SAFE_REQUEST_ID = re.compile(rb"[A-Za-z0-9._-]{1,128}")
 _INTERNAL_ERROR = json.dumps({"detail": "Internal Server Error", "code": "internal_error"}).encode()
 
 
@@ -53,8 +57,8 @@ def _level(status: int, outcome: _Outcome) -> int:
 
 def _incoming_request_id(scope: Scope) -> str | None:
     for name, value in scope["headers"]:
-        if name == _HEADER:
-            return bytes(value).decode("latin-1")
+        if name == _HEADER and _SAFE_REQUEST_ID.fullmatch(value):
+            return bytes(value).decode("ascii")
     return None
 
 

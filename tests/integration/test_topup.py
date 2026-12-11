@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.orm import SessionTransaction
 
 from app.main import create_app
+from tests.settings import make_settings
 
 pytestmark = pytest.mark.integration
 
@@ -156,7 +157,7 @@ async def test_failed_commit_never_returns_200(
         raise RuntimeError("commit failed")
 
     monkeypatch.setattr(SessionTransaction, "commit", failing_commit)
-    app = create_app(database_url=migrated_database, pool_size=5)
+    app = create_app(make_settings(migrated_database, db_pool_size=5))
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.post(

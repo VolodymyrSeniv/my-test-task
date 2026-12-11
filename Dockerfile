@@ -46,7 +46,7 @@ COPY alembic.ini ./
 COPY docker/entrypoint.sh ./docker/entrypoint.sh
 USER app
 EXPOSE 8000
-ENTRYPOINT ["docker/entrypoint.sh"]
+ENTRYPOINT ["/app/docker/entrypoint.sh"]
 CMD ["uvicorn", "--factory", "app.main:create_app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
 
 FROM builder-dev AS test

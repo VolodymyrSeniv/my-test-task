@@ -37,3 +37,11 @@ def test_domain_error_response_is_documented(
         "detail",
         "code",
     }
+
+
+def test_balance_documents_the_validation_error(schema: dict[str, Any]) -> None:
+    responses = schema["paths"]["/balance"]["get"]["responses"]
+
+    assert set(responses) == {"200", "422"}
+    body = responses["422"]["content"]["application/json"]["schema"]
+    assert body == {"$ref": "#/components/schemas/HTTPValidationError"}

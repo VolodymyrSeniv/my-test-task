@@ -599,23 +599,32 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 
 ## Phase 11: Polish & Cross-Cutting Concerns
 
-- [ ] T068 Проверка с нуля по quickstart.md: `docker compose down -v && docker compose up
+- [X] T068 Проверка с нуля по quickstart.md: `docker compose down -v && docker compose up
   --build`, все сценарии `curl`; `docker compose restart app` — данные те же (SC-009).
   Без коммита (найденные проблемы — `fix:`, сначала красный тест `test:`, если поведение
   тестируемо).
-- [ ] T069 Ручная проверка одновременного старта (FR-025): `docker compose down -v &&
+- [X] T069 Ручная проверка одновременного старта (FR-025): `docker compose down -v &&
   docker compose up -d db`, затем два одновременных `docker compose run --rm --no-deps app
   true` (entrypoint выполнит миграции и сид, затем `exec true` завершит контейнер) — оба
   завершились с кодом 0, без ошибок миграций; затем `docker compose up -d app` — балансы
   100/10/25.
   Без коммита; результат — строка в README («что проверено вручную»), коммит
   `docs: note manual concurrent startup check`.
-- [ ] T070 Рефакторинг по итогам (дублирование в services.py, имена, длинные функции) без
+- [X] T070 Рефакторинг по итогам (дублирование в services.py, имена, длинные функции) без
   изменения поведения, только если есть что улучшать.
   Commit (если изменения есть): `refactor: simplify services after feature completion`
-- [ ] T071 Финальная проверка ветки: `poetry run pytest -n 4` локально, `docker compose run
+- [X] T071 Финальная проверка ветки: `poetry run pytest -n 4` локально, `docker compose run
   --rm tests` и CI в GitHub Actions зелёные, покрытие ≥ 90% по ветвям, `poetry run pre-commit run --all-files` без
   `SKIP`, в истории нет `--no-verify`. Без коммита.
+  *Результаты фазы 11:* T068 — все сценарии quickstart с нуля и после `restart app`
+  совпали; найдено одно расхождение в quickstart (миграции не пишут в лог, а обещались
+  «JSON-записи миграций») — исправлено `docs:`. T069 — два одновременных `run --no-deps app
+  true` на свежей БД: оба с кодом 0, сид записал один, второй — `topup.duplicate` ×3; после
+  `up -d app` 100/10/25, генераций 3, ревизия `0001`; строка в README. T070 — ветка
+  «задача уже не pending» вынесена из `complete_generation` в `_answer_finished`. T071 —
+  `pytest -n 4` 219 passed, покрытие 100% по строкам и ветвям; `docker compose run --rm
+  tests` 219 passed; `pre-commit run --all-files` без `SKIP` зелёный, в том числе на дереве
+  каждого коммита ветки `chore/final-check`.
 
 **Checkpoint**: ветка полностью зелёная (конституция II).
 

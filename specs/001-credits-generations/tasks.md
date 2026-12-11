@@ -70,7 +70,7 @@ README → Polish.
   7.1.0), что при нуле тестов `--cov-fail-under=90` даёт код 1 вместо 5 — Setup-коммиты
   нарушили бы конституцию II. Порог включается в T008.
   Commit: `chore: configure pytest and pytest-asyncio`
-- [ ] T005 Создать docker-compose.yml с сервисом `db-test` (postgres:16, БД
+- [X] T005 Создать docker-compose.yml с сервисом `db-test` (postgres:16, БД
   `credits_test`, tmpfs для данных, порт 5433:5432, healthcheck `pg_isready`, профиль `test`)
   (research.md R14).
   Commit: `build: compose service db-test for integration tests`

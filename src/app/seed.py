@@ -31,9 +31,12 @@ async def seed(session: AsyncSession, generation_cost: int) -> None:
     released by the caller's commit or rollback, so the whole seed stays atomic (FR-026).
     """
     await session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": SEED_LOCK_KEY})
+    # Amounts follow the configured cost c, so the scenario holds for any GENERATION_COST:
+    # bob can afford exactly one generation, carol all three (one is refunded). At the
+    # default c = 10 this is FR-021's 100 / 10 / 45 -> balances 100 / 10 / 25.
     await services.topup(session, ALICE, "demo-alice-1", 100)
-    await services.topup(session, BOB, "demo-bob-1", 10)
-    carol = await services.topup(session, CAROL, "demo-carol-1", 45)
+    await services.topup(session, BOB, "demo-bob-1", generation_cost)
+    carol = await services.topup(session, CAROL, "demo-carol-1", 3 * generation_cost + 15)
     if not carol.credited:
         return
     await services.start_generation(session, CAROL, generation_cost)  # stays pending

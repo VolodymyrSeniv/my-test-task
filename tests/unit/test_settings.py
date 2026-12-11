@@ -69,6 +69,9 @@ def test_missing_database_url_is_reported_by_name() -> None:
         pytest.param("LOG_LEVEL", "VERBOSE", id="log-level-unknown"),
         pytest.param("GENERATION_COST", "0", id="cost-zero"),
         pytest.param("MAX_TOPUP_AMOUNT", "-1", id="topup-limit-negative"),
+        # Above 1e9 a topup or charge could overflow BIGINT and fail with 500 (spec Assumptions).
+        pytest.param("MAX_TOPUP_AMOUNT", "1000000001", id="topup-limit-above-bigint-safe"),
+        pytest.param("GENERATION_COST", "1000000001", id="cost-above-bigint-safe"),
     ],
 )
 def test_invalid_value_is_rejected_by_name(

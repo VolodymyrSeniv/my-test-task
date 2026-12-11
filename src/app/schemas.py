@@ -5,7 +5,7 @@ contract requires 422 for strings and fractional amounts.
 """
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StrictInt, StrictStr
 
@@ -29,4 +29,18 @@ class TopupResponse(BaseModel):
     user_id: uuid.UUID
     payment_id: str
     credited: bool
+    balance: int
+
+
+GenerationStatus = Literal["pending", "done", "failed"]
+
+
+class GenerationRequest(BaseModel):
+    user_id: UserId
+
+
+class GenerationResponse(BaseModel):
+    id: uuid.UUID
+    user_id: uuid.UUID
+    status: GenerationStatus
     balance: int

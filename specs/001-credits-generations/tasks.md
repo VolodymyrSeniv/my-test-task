@@ -199,7 +199,7 @@ README → Polish.
   200, `credited: false`, баланс и история без изменений; 20 одновременных одинаковых
   пополнений (`asyncio.gather`) → зачислено ровно один раз (SC-002).
   Commit: `test: topup replay with same payment_id does not credit twice`
-- [ ] T021 [US1] Реализовать идемпотентность в src/app/services.py:
+- [X] T021 [US1] Реализовать идемпотентность в src/app/services.py:
   `INSERT … ON CONFLICT (payment_id) DO NOTHING RETURNING`; нет строки → `SELECT` платежа →
   `compare_payment` → duplicate → ответ с текущим балансом без записи (research.md R4).
   Commit: `feat: idempotent topup by payment_id`

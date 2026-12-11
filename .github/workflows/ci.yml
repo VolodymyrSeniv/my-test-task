@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# A newer push to the same ref cancels the outdated run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.13"
+  POETRY_VERSION: "2.5.1"
+
+# Fail fast: each job starts only if the previous one passed (lint -> typecheck -> test).
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Poetry
+        run: pipx install "poetry==${POETRY_VERSION}"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: poetry
+      - run: poetry install --no-interaction
+      - name: Ruff check
+        run: poetry run ruff check .
+      - name: Ruff format
+        run: poetry run ruff format --check .
+
+  typecheck:
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Poetry
+        run: pipx install "poetry==${POETRY_VERSION}"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: poetry
+      - run: poetry install --no-interaction
+      - name: Mypy
+        run: poetry run mypy
+
+  test:
+    needs: typecheck
+    runs-on: ubuntu-latest
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5433/credits_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Poetry
+        run: pipx install "poetry==${POETRY_VERSION}"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: poetry
+      - run: poetry install --no-interaction
+      # Same database configuration as locally (not a service container).
+      - name: Start test database
+        run: docker compose --profile test up -d --wait db-test
+      # The coverage threshold is off here so that, with --maxfail=1, a threshold error
+      # never hides the failed test; the gate below checks it (constitution IV).
+      - name: Tests
+        run: poetry run pytest -n 4 --maxfail=1 --cov-fail-under=0
+      - name: Coverage summary
+        if: always()
+        run: poetry run coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+      - name: Coverage gate
+        run: poetry run coverage report --fail-under=90

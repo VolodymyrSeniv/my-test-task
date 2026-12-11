@@ -57,7 +57,7 @@ README → Polish.
   `packages = [{ include = "app", from = "src" }]` (research.md R1). С этого коммита
   каталоги из `[tool.mypy] files` существуют и mypy-хук проходит без `SKIP`.
   Commit: `chore: src layout package skeleton`
-- [ ] T002 Добавить зависимости через Poetry в pyproject.toml и poetry.lock: runtime —
+- [X] T002 Добавить зависимости через Poetry в pyproject.toml и poetry.lock: runtime —
   `fastapi`, `uvicorn`, `sqlalchemy[asyncio]` (2.x), `asyncpg`, `alembic`, `pydantic` (v2);
   dev — `pytest-asyncio`, `httpx` (research.md R2, R13).
   Commit: `build: add FastAPI, SQLAlchemy async, asyncpg, Alembic and test dependencies`

@@ -237,7 +237,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 **Independent Test**: `poetry run pytest -n 4` и `poetry run pytest` (без xdist) зелёные;
 под `-n 4` каждый воркер видит `current_database() = credits_test_gwN`.
 
-- [ ] T025 Добавить dev-зависимость `pytest-xdist` через Poetry (pyproject.toml, poetry.lock)
+- [X] T025 Добавить dev-зависимость `pytest-xdist` через Poetry (pyproject.toml, poetry.lock)
   (research.md R15).
   Commit: `build: add pytest-xdist`
 - [ ] T026 В docker-compose.yml у `db-test` — `command: postgres -c max_connections=500`

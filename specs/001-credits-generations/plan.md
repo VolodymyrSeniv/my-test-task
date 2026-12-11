@@ -19,7 +19,7 @@
 
 **Language/Version**: Python 3.13
 
-**Primary Dependencies**: FastAPI (async), uvicorn, SQLAlchemy 2.0 async (Core) + asyncpg,
+**Primary Dependencies**: FastAPI (async), uvicorn, SQLAlchemy 2.0 async (декларативные модели только как схема, запросы — одиночные операторы) + asyncpg,
 Alembic, Pydantic v2 (+ плагин `pydantic.mypy`). Dev: pytest, pytest-asyncio, pytest-cov,
 httpx, ruff, mypy, pre-commit. Управление — Poetry.
 
@@ -50,7 +50,7 @@ testcontainers и SQLite не используются.
 |---|---------|-----------------|--------|
 | I | Test-first | tasks.md упорядочивает каждый шаг как «тест (red) → код (green) → рефакторинг»; красные тесты — коммиты `test:` | ✅ |
 | II | Зелёные коммиты | pre-commit: ruff check/format, mypy; pytest перед каждым не-`test:` коммитом; `test:` — только `SKIP=mypy` | ✅ |
-| III | Простота | Core вместо ORM, без репозиториев/DI-контейнеров/pydantic-settings; модули по одному на ответственность | ✅ |
+| III | Простота | модели только как схема (без загрузки объектов и unit-of-work для изменений), без репозиториев/DI-контейнеров/pydantic-settings; модули по одному на ответственность | ✅ |
 | IV | Покрытие ≥ 90% | `addopts` с `--cov=app --cov-branch --cov-fail-under=90`; исключение только `if __name__ == "__main__"` | ✅ |
 | V | Python 3.13, Poetry, Docker | Poetry для зависимостей и всех команд разработчика и тестового контейнера; образ `python:3.13-slim`; тесты в контейнере `tests` | ⚠️ см. Complexity Tracking |
 | VI | README | запуск, тесты, демо-пользователи и curl, письменная часть, допущения, что не сделано | ✅ (задача в tasks) |
@@ -94,7 +94,7 @@ src/app/
 ├── domain.py        # чистые функции decide_complete, compare_payment; доменные исключения; GENERATION_COST
 ├── errors.py        # маппинг доменных исключений → HTTP + уровень лога
 ├── db.py            # движок, sessionmaker, зависимость get_session (транзакция на запрос)
-├── tables.py        # SQLAlchemy Core Table-определения (MetaData)
+├── models.py        # декларативные модели User, Payment, Generation, LedgerEntry (Base.metadata)
 ├── log.py           # JSON-форматтер, QueueHandler/QueueListener, request_id ContextVar, record factory
 ├── middleware.py    # ASGI RequestIdMiddleware: X-Request-ID, request.finished, 500 с traceback
 ├── config.py        # DATABASE_URL, DB_POOL_SIZE (LOG_LEVEL — с логированием) из os.environ

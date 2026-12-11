@@ -115,7 +115,7 @@ README → Polish.
   платёж (data-model.md).
   Commit: `test: schema constraints for users, payments, generations and ledger`
 - [X] T010 Реализовать схему. *При реализации:* src/app/config.py и src/app/tables.py перенесены
-  в T016 — в этой фазе их никто не использует (принцип III), а непокрытый модуль уронил бы
+  в T019 (позже tables.py заменён на src/app/models.py — T013) — в этой фазе их никто не использует (принцип III), а непокрытый модуль уронил бы
   порог; migrations/env.py читает `DATABASE_URL` напрямую. Исходно: src/app/config.py (`DATABASE_URL`, `DB_POOL_SIZE`
   из `os.environ`; без `SEED_DEMO_DATA` и `LOG_LEVEL`, research.md R10); src/app/tables.py (Core
   `Table`); alembic.ini; migrations/env.py (async, `pg_advisory_xact_lock` до миграций,
@@ -140,23 +140,42 @@ README → Polish.
 параллельно) — баланс вырос один раз, в истории одна операция; тот же `payment_id` с другими
 данными — 409.
 
-- [ ] T011 [P] [US1] Юнит-тесты `compare_payment(existing, request)` в
+- [ ] T011 [US1] Защитить интеграционные фикстуры в tests/integration/conftest.py: до
+  `DROP SCHEMA public CASCADE` проверить, что имя базы в `TEST_DATABASE_URL` оканчивается на
+  `_test`, иначе `pytest.fail` с понятным сообщением (защита от случайного стирания
+  настоящей базы). Проверка вручную: URL на `credits` → падение без изменений в БД.
+  Commit: `test: refuse to reset a database whose name does not end with _test`
+- [ ] T012 [US1] Интеграционный тест в tests/integration/test_models.py:
+  `alembic.autogenerate.compare_metadata(MigrationContext.configure(conn), Base.metadata)`
+  после миграций возвращает пустой список (research.md R2).
+  Commit: `test: ORM metadata matches the migrated schema`
+- [ ] T013 [US1] Реализовать src/app/models.py: `Base(DeclarativeBase)` и модели `User`,
+  `Payment`, `Generation`, `LedgerEntry` (`Mapped[...]`, `mapped_column`) с колонками,
+  `CHECK`-ограничениями и частичными индексами как в migrations/versions/0001_initial.py — по
+  data-model.md `users.id`, `users.balance`, `payments.payment_id`, `payments.user_id`,
+  `payments.amount`, `payments.created_at`, `generations.id`, `generations.user_id`,
+  `generations.status`, `generations.created_at`, `generations.updated_at`, `ledger.id`,
+  `ledger.user_id`, `ledger.type`, `ledger.amount`, `ledger.payment_id`,
+  `ledger.generation_id`, `ledger.created_at`. Модели — только схема и построение
+  операторов (research.md R2).
+  Commit: `feat: declarative ORM models matching the schema`
+- [ ] T014 [P] [US1] Юнит-тесты `compare_payment(existing, request)` в
   tests/unit/test_domain.py: те же `user_id`/`amount` → duplicate; другой `user_id` или
   `amount` → conflict (research.md R4).
   Commit: `test: compare_payment detects duplicate and conflicting payment replays`
-- [ ] T012 [US1] Реализовать `compare_payment` в src/app/domain.py.
+- [ ] T015 [US1] Реализовать `compare_payment` в src/app/domain.py.
   Commit: `feat: compare_payment for payment_id replays`
-- [ ] T013 [P] [US1] Юнит-тесты схемы `TopupRequest` в tests/unit/test_schemas.py: 422-кейсы
+- [ ] T016 [P] [US1] Юнит-тесты схемы `TopupRequest` в tests/unit/test_schemas.py: 422-кейсы
   — `amount` 0, отрицательный, дробный (`10.5` и `10.0`), строка `"10"`, `true`,
   > 1_000_000_000; пустые/слишком длинные/отсутствующие `user_id` и `payment_id`
   (contracts/http-api.md → POST /topup, research.md R8).
   Commit: `test: topup request validation`
-- [ ] T014 [US1] Реализовать `TopupRequest`/`TopupResponse` в src/app/schemas.py:
+- [ ] T017 [US1] Реализовать `TopupRequest`/`TopupResponse` в src/app/schemas.py:
   `user_id` — по data-model.md `users.id` (1–64), `payment_id` — data-model.md
   `payments.payment_id` (1–128 на входе), `amount` — data-model.md `payments.amount`,
   сужено до `StrictInt` 1..1_000_000_000 (research.md R8).
   Commit: `feat: topup request and response schemas`
-- [ ] T015 [US1] Интеграционные тесты в tests/integration/test_topup.py (+ фикстура
+- [ ] T018 [US1] Интеграционные тесты в tests/integration/test_topup.py (+ фикстура
   `client` в tests/integration/conftest.py — `app = create_app(database_url=TEST_DATABASE_URL,
   pool_size=60)` (пул ≥ 50 для SC-001), `httpx.AsyncClient(transport=ASGITransport(app))`,
   по завершении `await app.state.engine.dispose()`; lifespan не требуется, research.md R3):
@@ -164,32 +183,31 @@ README → Polish.
   невалидное тело → 422 без изменений в БД; сразу после ответа данные видны из отдельного
   соединения (ответ после коммита, research.md R3).
   Commit: `test: topup credits balance and records ledger entry`
-- [ ] T016 [US1] Реализовать: src/app/config.py (`DATABASE_URL`, `DB_POOL_SIZE` из `os.environ`,
-  research.md R10); src/app/tables.py (Core `Table` по data-model.md, те же колонки, что в
-  migrations/versions/0001_initial.py); src/app/db.py (фабрика движка и sessionmaker, зависимость
+- [ ] T019 [US1] Реализовать: src/app/config.py (`DATABASE_URL`, `DB_POOL_SIZE` из `os.environ`,
+  research.md R10); src/app/db.py (фабрика движка и sessionmaker, зависимость
   `get_session` — sessionmaker из `request.app.state`, `session.begin()` на запрос, выход до
   отправки ответа; при
   необходимости `Depends(..., scope="function")`, research.md R3); src/app/services.py
-  `topup(session, …)` без commit: upsert `users` → `INSERT payments` → `UPDATE users SET
-  balance = balance + :amount RETURNING balance` → `INSERT ledger` (data-model.md →
-  «Операции»); src/app/api.py `POST /topup`; src/app/main.py `create_app(database_url: str |
+  `topup(session, …)` без commit, операторами по моделям из src/app/models.py: upsert `User`
+  → `insert(Payment)` → `update(User).values(balance=User.balance + amount).returning(...)` →
+  `insert(LedgerEntry)` (data-model.md → «Операции»; без загрузки объектов, research.md R2); src/app/api.py `POST /topup`; src/app/main.py `create_app(database_url: str |
   None = None, pool_size: int | None = None)` — движок создаётся сразу, не в lifespan, и
   кладётся в `app.state` (без аргументов — из config.py); роутер и exception handlers из
   src/app/errors.py; модульного `app = create_app()` нет (uvicorn `--factory`).
   Commit: `feat: POST /topup credits balance in one transaction`
-- [ ] T017 [US1] Тесты повтора в tests/integration/test_topup.py: повтор того же запроса →
+- [ ] T020 [US1] Тесты повтора в tests/integration/test_topup.py: повтор того же запроса →
   200, `credited: false`, баланс и история без изменений; 20 одновременных одинаковых
   пополнений (`asyncio.gather`) → зачислено ровно один раз (SC-002).
   Commit: `test: topup replay with same payment_id does not credit twice`
-- [ ] T018 [US1] Реализовать идемпотентность в src/app/services.py:
+- [ ] T021 [US1] Реализовать идемпотентность в src/app/services.py:
   `INSERT … ON CONFLICT (payment_id) DO NOTHING RETURNING`; нет строки → `SELECT` платежа →
   `compare_payment` → duplicate → ответ с текущим балансом без записи (research.md R4).
   Commit: `feat: idempotent topup by payment_id`
-- [ ] T019 [US1] Тесты конфликта в tests/integration/test_topup.py: тот же `payment_id` с
+- [ ] T022 [US1] Тесты конфликта в tests/integration/test_topup.py: тот же `payment_id` с
   другим `user_id` или `amount` → 409 `payment_conflict`, балансы и история без изменений;
   если `user_id` новый — пользователь не создан (FR-004, FR-005).
   Commit: `test: topup with reused payment_id and different data returns 409`
-- [ ] T020 [US1] Реализовать ветку conflict в src/app/services.py: `compare_payment` →
+- [ ] T023 [US1] Реализовать ветку conflict в src/app/services.py: `compare_payment` →
   `PaymentConflict` → rollback транзакции → 409.
   Commit: `feat: reject conflicting payment_id reuse with 409`
 
@@ -205,20 +223,20 @@ README → Polish.
 **Independent Test**: баланс 10 → генерация 201 (баланс 0) → вторая 402; 50 параллельных
 запросов при балансе на N генераций — успешно ровно N.
 
-- [ ] T021 [P] [US2] Юнит-тесты `GenerationRequest` в tests/unit/test_schemas.py: пустой,
+- [ ] T024 [P] [US2] Юнит-тесты `GenerationRequest` в tests/unit/test_schemas.py: пустой,
   слишком длинный, отсутствующий `user_id` → ошибка валидации.
   Commit: `test: generation request validation`
-- [ ] T022 [US2] Реализовать `GenerationRequest`/`GenerationResponse` в src/app/schemas.py:
+- [ ] T025 [US2] Реализовать `GenerationRequest`/`GenerationResponse` в src/app/schemas.py:
   `user_id` — data-model.md `users.id`; `id` — data-model.md `generations.id`; `status` —
   data-model.md `generations.status`.
   Commit: `feat: generation request and response schemas`
-- [ ] T023 [US2] Интеграционные тесты в tests/integration/test_generations.py: баланс 25 →
+- [ ] T026 [US2] Интеграционные тесты в tests/integration/test_generations.py: баланс 25 →
   201, `status: pending`, баланс 15, запись `ledger` `charge` −10 со ссылкой на задачу;
   баланс 9 → 402 `insufficient_credits`, задача не создана, история без изменений;
   неизвестный пользователь → 402 и ни одной записи в БД; 50 одновременных запросов при
   балансе 30 → ровно 3 × 201, 47 × 402, итоговый баланс 0 (SC-001).
   Commit: `test: start generation charges 10 credits atomically or returns 402`
-- [ ] T024 [US2] Реализовать `start_generation(session, user_id)` в src/app/services.py:
+- [ ] T027 [US2] Реализовать `start_generation(session, user_id)` в src/app/services.py:
   `UPDATE users SET balance = balance - :cost WHERE id = :uid AND balance >= :cost
   RETURNING balance`; нет строки → `InsufficientCredits`; иначе `INSERT generations
   RETURNING id` + `INSERT ledger` `charge` (research.md R5); `POST /generations` → 201 в
@@ -237,49 +255,49 @@ README → Polish.
 **Independent Test**: создать задачу, дважды `ok: false` — баланс восстановлен на 10 один
 раз; затем `ok: true` — 409.
 
-- [ ] T025 [P] [US3] Юнит-тесты `decide_complete(status, ok)` в tests/unit/test_domain.py —
+- [ ] T028 [P] [US3] Юнит-тесты `decide_complete(status, ok)` в tests/unit/test_domain.py —
   все шесть клеток таблицы из data-model.md → «Переходы статуса».
   Commit: `test: decide_complete covers all status and result combinations`
-- [ ] T026 [US3] Реализовать `decide_complete` в src/app/domain.py (apply/noop/conflict).
+- [ ] T029 [US3] Реализовать `decide_complete` в src/app/domain.py (apply/noop/conflict).
   Commit: `feat: decide_complete for generation results`
-- [ ] T027 [P] [US3] Юнит-тесты `CompleteRequest` в tests/unit/test_schemas.py: `ok`
+- [ ] T030 [P] [US3] Юнит-тесты `CompleteRequest` в tests/unit/test_schemas.py: `ok`
   отсутствует, `"true"`, `1`, `null` → ошибка валидации; `true`/`false` → валидно.
   Commit: `test: complete request validation`
-- [ ] T028 [US3] Реализовать `CompleteRequest` (`ok: StrictBool`) и `CompleteResponse` в
+- [ ] T031 [US3] Реализовать `CompleteRequest` (`ok: StrictBool`) и `CompleteResponse` в
   src/app/schemas.py: `id` — data-model.md `generations.id`, `status` — data-model.md
   `generations.status`.
   Commit: `feat: complete request and response schemas`
-- [ ] T029 [US3] Интеграционный тест в tests/integration/test_complete.py: `pending` +
+- [ ] T032 [US3] Интеграционный тест в tests/integration/test_complete.py: `pending` +
   `ok: true` → 200 `done`, баланс без изменений; невалидный UUID в пути → 422.
   Commit: `test: complete with ok true marks generation done`
-- [ ] T030 [US3] Реализовать `complete_generation` в src/app/services.py — `UPDATE
+- [ ] T033 [US3] Реализовать `complete_generation` в src/app/services.py — `UPDATE
   generations SET status = :new, updated_at = now() WHERE id = :id AND status = 'pending'
   RETURNING user_id` (research.md R6) — и `POST /generations/{id}/complete` с `id: UUID` в
   src/app/api.py.
   Commit: `feat: complete generation with ok true`
-- [ ] T031 [US3] Интеграционный тест: `pending` + `ok: false` → 200 `failed`, баланс +10,
+- [ ] T034 [US3] Интеграционный тест: `pending` + `ok: false` → 200 `failed`, баланс +10,
   запись `ledger` `refund` +10 со ссылкой на задачу.
   Commit: `test: complete with ok false fails generation and refunds credits`
-- [ ] T032 [US3] Реализовать возврат в src/app/services.py: при `ok=false` и вернувшейся
+- [ ] T035 [US3] Реализовать возврат в src/app/services.py: при `ok=false` и вернувшейся
   строке — `UPDATE users SET balance = balance + :cost` + `INSERT ledger` `refund`.
   Commit: `feat: refund credits when generation fails`
-- [ ] T033 [US3] Интеграционные тесты повтора: повтор того же результата для `done` и
+- [ ] T036 [US3] Интеграционные тесты повтора: повтор того же результата для `done` и
   `failed` → 200 без изменений; 20 одновременных `ok: false` → ровно один возврат (SC-003).
   Commit: `test: repeated complete with same result is a no-op`
-- [ ] T034 [US3] Реализовать ветку пустого результата в src/app/services.py: `SELECT
+- [ ] T037 [US3] Реализовать ветку пустого результата в src/app/services.py: `SELECT
   status` → `decide_complete` → noop → ответ с текущим состоянием.
   Commit: `feat: treat repeated complete as no-op`
-- [ ] T035 [US3] Интеграционные тесты конфликта: `done` + `ok: false` и `failed` +
+- [ ] T038 [US3] Интеграционные тесты конфликта: `done` + `ok: false` и `failed` +
   `ok: true` → 409 `generation_conflict` без изменений; одновременные `ok: true` и
   `ok: false` для `pending` → один 200, второй 409, возврат только если победил `ok: false`.
   Commit: `test: conflicting complete returns 409`
-- [ ] T036 [US3] Реализовать в src/app/services.py: `decide_complete` → conflict →
+- [ ] T039 [US3] Реализовать в src/app/services.py: `decide_complete` → conflict →
   `GenerationConflict`.
   Commit: `feat: reject conflicting complete with 409`
-- [ ] T037 [US3] Интеграционный тест: `complete` для несуществующего UUID → 404
+- [ ] T040 [US3] Интеграционный тест: `complete` для несуществующего UUID → 404
   `generation_not_found`.
   Commit: `test: complete for unknown generation returns 404`
-- [ ] T038 [US3] Реализовать в src/app/services.py: `SELECT` не нашёл задачу →
+- [ ] T041 [US3] Реализовать в src/app/services.py: `SELECT` не нашёл задачу →
   `GenerationNotFound`.
   Commit: `feat: return 404 for unknown generation on complete`
 
@@ -294,13 +312,13 @@ README → Polish.
 **Independent Test**: пополнение +100, генерация, `ok: false` → баланс 100 и три операции
 (refund, charge, topup) в этом порядке.
 
-- [ ] T039 [US4] Интеграционные тесты в tests/integration/test_balance.py: сценарий
+- [ ] T042 [US4] Интеграционные тесты в tests/integration/test_balance.py: сценарий
   topup → charge → refund → баланс 100, три операции новые сверху с `id`, `type`, `amount`
   со знаком, `payment_id`/`generation_id`, `created_at`; неизвестный `user_id` → 0 и `[]`,
   в БД не появилось ни одной строки; без `user_id` → 422 (contracts/http-api.md →
   GET /balance).
   Commit: `test: balance returns current balance and operation history`
-- [ ] T040 [US4] Реализовать `BalanceResponse`/`Operation` в src/app/schemas.py (`type` —
+- [ ] T043 [US4] Реализовать `BalanceResponse`/`Operation` в src/app/schemas.py (`type` —
   data-model.md `ledger.type`, `amount` — data-model.md `ledger.amount`, `id` —
   data-model.md `ledger.id`), `get_balance(session, user_id)` в src/app/services.py одним
   `SELECT u.balance, l.* FROM users u LEFT JOIN ledger l … ORDER BY l.id DESC` (research.md
@@ -319,7 +337,7 @@ README → Polish.
 **Independent Test**: `docker compose up --build` → `curl localhost:8000/balance?user_id=x`
 отвечает 200; `docker compose run --rm tests` зелёный.
 
-- [ ] T041 [P] [US5] Создать Dockerfile со стадиями `builder` (Poetry, `poetry install
+- [ ] T044 [P] [US5] Создать Dockerfile со стадиями `builder` (Poetry, `poetry install
   --only main --no-root`), `builder-dev` (`poetry install --no-root`), `runtime` (slim,
   `.venv` из `builder`, src/, migrations/, alembic.ini, docker/entrypoint.sh, без Poetry;
   `ENTRYPOINT ["docker/entrypoint.sh"]`, `CMD ["uvicorn", "--factory", "app.main:create_app",
@@ -327,17 +345,17 @@ README → Polish.
   `test` (от `builder-dev`, `poetry run pytest`) на `python:3.13-slim`, плюс .dockerignore
   (research.md R14).
   Commit: `build: multi-stage Dockerfile on python:3.13-slim`
-- [ ] T042 [P] [US5] Создать docker/entrypoint.sh (исполняемый): `set -e`;
-  `alembic upgrade head`; `exec "$@"` — команду (uvicorn) задаёт `CMD` из T041, а
+- [ ] T045 [P] [US5] Создать docker/entrypoint.sh (исполняемый): `set -e`;
+  `alembic upgrade head`; `exec "$@"` — команду (uvicorn) задаёт `CMD` из T044, а
   `docker compose run app <cmd>` выполнит `<cmd>` после миграций (шаг сида добавляется в
-  T055).
+  T058).
   Commit: `build: container entrypoint runs migrations then exec command`
-- [ ] T043 [US5] Дополнить docker-compose.yml: `db` (postgres:16, volume, healthcheck
+- [ ] T046 [US5] Дополнить docker-compose.yml: `db` (postgres:16, volume, healthcheck
   `pg_isready`), `app` (target `runtime`, порт 8000, `DATABASE_URL`, `depends_on: db:
   condition: service_healthy`), `tests` (target `test`, профиль `test`, `TEST_DATABASE_URL`
   на `db-test`, `depends_on: db-test: condition: service_healthy`).
   Commit: `build: compose services app, db and tests`
-- [ ] T044 [US5] Проверить: `docker compose up --build -d` → `curl` баланса 200;
+- [ ] T047 [US5] Проверить: `docker compose up --build -d` → `curl` баланса 200;
   `docker compose run --rm tests` зелёный; если профиль `test` не активировался
   автоматически — зафиксировать `docker compose --profile test run --rm tests` для README.
   Без коммита (исправления — отдельным `fix:`/`build:` коммитом).
@@ -353,42 +371,42 @@ README → Polish.
 **Independent Test**: запрос с `X-Request-ID: abc` → тот же заголовок в ответе, все записи
 лога запроса содержат `request_id: abc`; 402/409 — warning/info, 500 — error с traceback.
 
-- [ ] T045 [P] Юнит-тесты JSON-форматтера в tests/unit/test_log.py: одна строка — валидный
+- [ ] T048 [P] Юнит-тесты JSON-форматтера в tests/unit/test_log.py: одна строка — валидный
   JSON с `ts`, `level`, `logger`, `message`, `request_id`, полями из `extra`; при исключении
   — поле `exc` с traceback (research.md R9).
   Commit: `test: JSON log formatter output`
-- [ ] T046 Реализовать JSON-форматтер в src/app/log.py.
+- [ ] T049 Реализовать JSON-форматтер в src/app/log.py.
   Commit: `feat: JSON log formatter`
-- [ ] T047 Юнит-тесты в tests/unit/test_log.py: record factory добавляет `request_id` из
+- [ ] T050 Юнит-тесты в tests/unit/test_log.py: record factory добавляет `request_id` из
   ContextVar в каждую запись (и значение по умолчанию вне запроса); `configure_logging` с
   потоком `io.StringIO` — запись проходит через `QueueHandler` → `QueueListener`, после
   `stop()` в потоке JSON-строка, traceback не склеен в `message`.
   Commit: `test: non-blocking logging pipeline with request_id`
-- [ ] T048 Реализовать в src/app/log.py ContextVar `request_id`, record factory, подкласс
+- [ ] T051 Реализовать в src/app/log.py ContextVar `request_id`, record factory, подкласс
   `QueueHandler` с `prepare()` без изменений записи, `configure_logging()` → `QueueListener`;
   `LOG_LEVEL` в src/app/config.py; запуск/остановка listener в lifespan src/app/main.py. В
   интеграционных тестах listener не нужен и не запускается (`ASGITransport` не вызывает
   lifespan; `caplog` перехватывает записи до очереди, research.md R9).
   Commit: `feat: non-blocking JSON logging with request_id context`
-- [ ] T049 Интеграционные тесты в tests/integration/test_request_id.py: входящий
+- [ ] T052 Интеграционные тесты в tests/integration/test_request_id.py: входящий
   `X-Request-ID` возвращается без изменений; без заголовка — сгенерированный; заголовок есть
   в 200, 402, 422 и 500 (тестовый роут, бросающий исключение, добавляется к приложению в
   тесте); 500 логируется `error` с traceback; `request.finished`: 2xx — info, доменные 4xx —
   уровень из маппинга (402 → info, 409 → warning), 422 — warning; на доменный 4xx нет
   отдельной записи от exception handler (SC-008, NFR-004, research.md R9).
   Commit: `test: X-Request-ID on every response and request.finished log levels`
-- [ ] T050 Реализовать ASGI `RequestIdMiddleware` в src/app/middleware.py (не
+- [ ] T053 Реализовать ASGI `RequestIdMiddleware` в src/app/middleware.py (не
   `BaseHTTPMiddleware`): ContextVar, заголовок ответа, `request.finished`, перехват
   необработанного исключения → лог error + 500 `internal_error` с заголовком; уровень
   `request.finished` для доменного 4xx — из маппинга src/app/errors.py (exception handler
   передаёт его через ContextVar); подключить в src/app/main.py.
   Commit: `feat: request id middleware with request.finished logging`
-- [ ] T051 Интеграционные тесты в tests/integration/test_events.py (`caplog`): все записи
+- [ ] T054 Интеграционные тесты в tests/integration/test_events.py (`caplog`): все записи
   одного запроса содержат его `request_id`; события `generation.charged`,
   `credits.refunded`, `generation.complete_conflict` пишутся с идентификаторами из NFR-003
   (SC-007).
   Commit: `test: business events logged with request and entity ids`
-- [ ] T052 Логировать все 10 событий NFR-003 в src/app/services.py: `topup.credited`,
+- [ ] T055 Логировать все 10 событий NFR-003 в src/app/services.py: `topup.credited`,
   `topup.duplicate`, `topup.conflict`, `generation.charged`,
   `generation.insufficient_credits`, `generation.done`, `generation.failed`,
   `credits.refunded`, `generation.complete_noop`, `generation.complete_conflict` — с полями
@@ -406,7 +424,7 @@ README → Polish.
 **Independent Test**: двойной и параллельный запуск сида против `db-test` не меняет
 балансы (100/10/25), количество задач и журнал.
 
-- [ ] T053 Интеграционные тесты в tests/integration/test_seed.py: `seed(session)` в одной
+- [ ] T056 Интеграционные тесты в tests/integration/test_seed.py: `seed(session)` в одной
   транзакции → балансы 100/10/25, у carol по одной задаче `pending`/`done`/`failed`, в
   журнале carol 5 операций; второй запуск → балансы, число задач и журнал те же; два
   одновременных запуска в разных сессиях (`asyncio.gather`) → то же; `run()` (точка входа
@@ -414,13 +432,13 @@ README → Polish.
   `seed(session)` внутри `session.begin()`, затем исключение в том же блоке → в `users`,
   `payments`, `generations`, `ledger` 0 строк (seed и сервисы не коммитят сами, FR-026).
   Commit: `test: demo seed creates data once, atomically and idempotently`
-- [ ] T054 Реализовать src/app/seed.py: `seed(session)` — первым оператором
+- [ ] T057 Реализовать src/app/seed.py: `seed(session)` — первым оператором
   `pg_advisory_xact_lock`, пополнения `demo-alice-1`/`demo-bob-1`/`demo-carol-1` через
   `services.topup`, задачи carol только при `credited=True` (три генерации, вторая
   `ok=true`, третья `ok=false`); `async def run()` — логи, движок, `session.begin()`,
   `seed`; `main()` → `asyncio.run(run())` под `if __name__ == "__main__":` (research.md R12).
   Commit: `feat: idempotent demo seed under advisory lock`
-- [ ] T055 Добавить в docker/entrypoint.sh после миграций шаг
+- [ ] T058 Добавить в docker/entrypoint.sh после миграций шаг
   `if [ "$SEED_DEMO_DATA" = "true" ]; then python -m app.seed; fi` (не `&&`: явное ветвление
   читается однозначно и не зависит от тонкостей `set -e` в списках команд) и `SEED_DEMO_DATA: "true"` у сервиса `app` в docker-compose.yml
   (у `tests`/`db-test` — нет).
@@ -435,7 +453,7 @@ README → Polish.
 
 **Goal**: проверяющий запускает и понимает решение без автора.
 
-- [ ] T056 [US5] Написать README.md: запуск (`docker compose up --build`), тесты (в контейнере и
+- [ ] T059 [US5] Написать README.md: запуск (`docker compose up --build`), тесты (в контейнере и
   локально), демо-пользователи с балансами и примеры `curl` ко всем эндпоинтам
   (quickstart.md), письменная часть 5–10 строк (гонка двух списаний и как она закрыта
   условным `UPDATE`, `CHECK`, уникальными ключами, тестом на 50 запросов), допущения из
@@ -450,21 +468,21 @@ README → Polish.
 
 ## Phase 11: Polish & Cross-Cutting Concerns
 
-- [ ] T057 Проверка с нуля по quickstart.md: `docker compose down -v && docker compose up
+- [ ] T060 Проверка с нуля по quickstart.md: `docker compose down -v && docker compose up
   --build`, все сценарии `curl`; `docker compose restart app` — данные те же (SC-009).
   Без коммита (найденные проблемы — `fix:`, сначала красный тест `test:`, если поведение
   тестируемо).
-- [ ] T058 Ручная проверка одновременного старта (FR-025): `docker compose down -v &&
+- [ ] T061 Ручная проверка одновременного старта (FR-025): `docker compose down -v &&
   docker compose up -d db`, затем два одновременных `docker compose run --rm --no-deps app
   true` (entrypoint выполнит миграции и сид, затем `exec true` завершит контейнер) — оба
   завершились с кодом 0, без ошибок миграций; затем `docker compose up -d app` — балансы
   100/10/25.
   Без коммита; результат — строка в README («что проверено вручную»), коммит
   `docs: note manual concurrent startup check`.
-- [ ] T059 Рефакторинг по итогам (дублирование в services.py, имена, длинные функции) без
+- [ ] T062 Рефакторинг по итогам (дублирование в services.py, имена, длинные функции) без
   изменения поведения, только если есть что улучшать.
   Commit (если изменения есть): `refactor: simplify services after feature completion`
-- [ ] T060 Финальная проверка ветки: полный прогон локально и `docker compose run --rm
+- [ ] T063 Финальная проверка ветки: полный прогон локально и `docker compose run --rm
   tests` зелёные, покрытие ≥ 90% по ветвям, `poetry run pre-commit run --all-files` без
   `SKIP`, в истории нет `--no-verify`. Без коммита.
 
@@ -501,9 +519,9 @@ README → Polish.
 
 - Setup: последовательно (T001 создаёт каталоги, без которых не проходит mypy-хук остальных коммитов).
 - Foundational: T006 параллельно с T009 (разные файлы); T007 и T010 — после своих тестов.
-- US1: T011 и T013 параллельно (разные тестовые файлы); затем T012, T014.
-- US3: T025 и T027 параллельно.
-- US5: T041 и T042 параллельно.
+- US1: T014 и T016 параллельно (разные тестовые файлы); затем T015, T017.
+- US3: T028 и T030 параллельно.
+- US5: T044 и T045 параллельно.
 - Логирование и сид: последовательно — задачи трогают одни и те же файлы
   (src/app/log.py, src/app/services.py, docker/entrypoint.sh).
 
@@ -516,8 +534,8 @@ README → Polish.
 
 ```bash
 # Юнит-тесты US1 можно писать одновременно (разные файлы):
-Task: "T011 Юнит-тесты compare_payment в tests/unit/test_domain.py"
-Task: "T013 Юнит-тесты TopupRequest в tests/unit/test_schemas.py"
+Task: "T014 Юнит-тесты compare_payment в tests/unit/test_domain.py"
+Task: "T016 Юнит-тесты TopupRequest в tests/unit/test_schemas.py"
 ```
 
 ---
@@ -545,11 +563,11 @@ Task: "T013 Юнит-тесты TopupRequest в tests/unit/test_schemas.py"
   противоречащие `complete`, параллельный сид) входят в `test:` коммит того поведения,
   которое они защищают: после корректной реализации они проходят сразу, отдельным красным
   коммитом их не сделать.
-- **Advisory lock сида** (T054) задан спекой («Ограничения поставки»); тест параллельного
+- **Advisory lock сида** (T057) задан спекой («Ограничения поставки»); тест параллельного
   сида проходит и без него (уникальный `payment_id` уже сериализует), поэтому lock не
   управляется отдельной парой test → feat.
 - **US2 — одна пара test → feat**: успешное списание и 402 — два исхода одного условного
   `UPDATE`; разделить их на два красных шага без искусственной реализации нельзя.
-- Блокировка миграций в env.py (T010) автотестом не проверяется — ручная проверка T058.
+- Блокировка миграций в env.py (T010) автотестом не проверяется — ручная проверка T061.
 - Перед `feat:`/`build:`/`chore:`/`docs:`/`refactor:` коммитом — полный прогон и все хуки;
   `test:` — только `SKIP=mypy`, ruff обязан проходить.

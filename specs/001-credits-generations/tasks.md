@@ -341,10 +341,17 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   src/app/api.py.
   Commit: `feat: complete generation with ok true`
 - [ ] T041 [US3] Интеграционный тест: `pending` + `ok: false` → 200 `failed`, баланс +10,
-  запись `ledger` `refund` +10 со ссылкой на задачу.
+  запись `ledger` `refund` +10 со ссылкой на задачу. Плюс тест (бывшая T077): задача запущена
+  приложением с `generation_cost=10`, `complete` с `ok: false` приходит в приложение с
+  `generation_cost=25` → возврат ровно +10 (сумма списания), инвариант баланса соблюдён.
   Commit: `test: complete with ok false fails generation and refunds credits`
 - [ ] T042 [US3] Реализовать возврат в src/app/services.py: при `ok=false` и вернувшейся
-  строке — `UPDATE users SET balance = balance + :cost` + `INSERT ledger` `refund`.
+  строке — сумма возврата = `-amount` записи `charge` этой генерации в `ledger`, а не
+  `Settings.generation_cost` (бывшая T077). Одним SQL-оператором, без чтения суммы в Python
+  (конституция XI): CTE `refund AS (INSERT INTO ledger (user_id, type, amount, generation_id)
+  SELECT user_id, 'refund', -amount, generation_id FROM ledger WHERE generation_id = :id AND
+  type = 'charge' RETURNING user_id, amount)` + `UPDATE users SET balance = balance +
+  refund.amount FROM refund WHERE users.id = refund.user_id RETURNING balance`.
   Commit: `feat: refund credits when generation fails`
 - [ ] T043 [US3] Интеграционные тесты повтора: повтор того же результата для `done` и
   `failed` → 200 без изменений; 20 одновременных `ok: false` → ровно один возврат (SC-003).
@@ -416,7 +423,8 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   T066).
   Commit: `build: container entrypoint runs migrations then exec command`
 - [ ] T053 [US5] Дополнить docker-compose.yml: `db` (postgres:16, volume, healthcheck
-  `pg_isready`), `app` (target `runtime`, порт 8000, `DATABASE_URL`, `depends_on: db:
+  `pg_isready`), `app` (target `runtime`, порт 8000, все переменные `Settings` явно в
+  `environment:`, без `env_file` — `.env` в контейнерах не используется, `depends_on: db:
   condition: service_healthy`), `tests` (target `test`, профиль `test`, `TEST_DATABASE_URL`
   на `db-test`, `depends_on: db-test: condition: service_healthy`).
   Commit: `build: compose services app, db and tests`
@@ -452,7 +460,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   Commit: `test: non-blocking logging pipeline with request_id`
 - [ ] T059 Реализовать в src/app/log.py ContextVar `request_id`, record factory, подкласс
   `QueueHandler` с `prepare()` без изменений записи, `configure_logging()` → `QueueListener`;
-  `LOG_LEVEL` в src/app/config.py; запуск/остановка listener в lifespan src/app/main.py. В
+  уровень — `Settings.log_level` (поле уже есть, T076); запуск/остановка listener в lifespan src/app/main.py. В
   интеграционных тестах listener не нужен и не запускается (`ASGITransport` не вызывает
   lifespan; `caplog` перехватывает записи до очереди, research.md R9).
   Commit: `feat: non-blocking JSON logging with request_id context`
@@ -503,7 +511,8 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 - [ ] T065 Реализовать src/app/seed.py: `seed(session)` — первым оператором
   `pg_advisory_xact_lock`, пополнения `demo-alice-1`/`demo-bob-1`/`demo-carol-1` через
   `services.topup`, задачи carol только при `credited=True` (три генерации, вторая
-  `ok=true`, третья `ok=false`); `async def run()` — логи, движок, `session.begin()`,
+  `ok=true`, третья `ok=false`); `async def run()` — `Settings()` первым делом (конституция
+  XIV), логи, движок из `settings.database_url`, `session.begin()`,
   `seed`; `main()` → `asyncio.run(run())` под `if __name__ == "__main__":` (research.md R12).
   Commit: `feat: idempotent demo seed under advisory lock`
 - [ ] T066 Добавить в docker/entrypoint.sh после миграций шаг
@@ -580,14 +589,25 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 - [X] T075 [US2] Исправления по `/code-review` PR #2: случай «слишком длинный `user_id`»;
   402-тест сверяет журнал и платежи целиком; 402/409 описаны в OpenAPI (`ErrorResponse`)
   (PR #2).
-- [ ] T076 Ветка `feat/settings`: конфигурация через pydantic-settings вместо `os.environ` в
-  src/app/config.py. *Детали поручения в этой сессии не получены — уточнить.* Противоречит
-  research.md R10 («без pydantic-settings»): сначала обновить R10 (`docs:`), затем
-  `test:` → `feat:`; сохранить понятную ошибку без `DATABASE_URL` (тесты tests/unit/test_config.py).
-- [ ] T077 Ветка `feat/settings`: при `ok: false` сумма возврата берётся из записи `charge`
-  этой генерации в `ledger` (`-amount`), а не из константы `GENERATION_COST` — возврат равен
-  фактическому списанию, даже если цена изменится. После задачи возврата US3. *Детали
-  поручения в этой сессии не получены — уточнить.* `test:` → `feat:`.
+- [ ] T076 Ветка `feat/settings`: вся конфигурация через `Settings` (pydantic-settings) в
+  src/app/settings.py (конституция XIV, research.md R10). Коммиты по порядку:
+  `docs: constitution v1.4.0 (configuration via pydantic-settings)`;
+  `docs: constitution v1.4.1 (merge only after explicit owner approval)`;
+  `docs: configuration via Settings in spec, plan, research and tasks`;
+  `build: add pydantic-settings`;
+  `chore: .env.example, ignore .env in git and Docker`;
+  `test: Settings validate configuration and read env over .env` (нет `DATABASE_URL` →
+  ошибка с именем; невалидный URL и не-asyncpg схема, `DB_POOL_SIZE=0`, неизвестный
+  `LOG_LEVEL`, лишний ключ в `.env` и в аргументах → ошибка; чтение из `.env`; env важнее
+  `.env`) → `feat: Settings with pydantic-settings`;
+  `test: create_app and migrations take configuration from Settings` →
+  `feat: create_app and migrations use Settings` (config.py и tests/unit/test_config.py
+  удалены);
+  `test: generation cost comes from Settings` → `feat: generation cost from Settings`;
+  `test: topup limit comes from Settings` → `feat: topup limit from Settings`.
+- [X] T077 Перенесена в US3 как требование к T041/T042: сумма возврата = `-amount` записи
+  `charge` этой генерации, одним SQL, плюс тест на смену `GENERATION_COST` между списанием и
+  возвратом.
 - [ ] T078 Ветка `ci/bump-actions`: обновить мажорные версии `actions/checkout` и
   `actions/setup-python` в .github/workflows/ci.yml до актуальных на момент выполнения
   (проверить по релизам). *Детали поручения в этой сессии не получены — уточнить.*

@@ -39,7 +39,7 @@ PostgreSQL 16. Все суммы — `BIGINT` (принцип VII). Перечи
 
 ```text
 pending ──ok=true──▶ done
-pending ──ok=false─▶ failed   (+ возврат 10 кредитов)
+pending ──ok=false─▶ failed   (+ возврат суммы списания этой задачи)
 done/failed ── тот же результат ──▶ без изменений (200)
 done/failed ── другой результат ──▶ 409
 ```
@@ -93,7 +93,7 @@ generations 1──1 ledger(charge), 1──0..1 ledger(refund)
 | Операция | Операторы |
 |----------|-----------|
 | Пополнение | upsert `users` (DO NOTHING) → `INSERT payments ON CONFLICT DO NOTHING RETURNING` → [нет строки: `SELECT` платежа + `compare_payment`] / [есть: `UPDATE users SET balance = balance + N RETURNING balance` + `INSERT ledger topup`] |
-| Списание | `UPDATE users SET balance = balance - 10 WHERE id = :uid AND balance >= 10 RETURNING balance` → `INSERT generations RETURNING id` → `INSERT ledger charge` |
-| Завершение | `UPDATE generations SET status, updated_at WHERE id AND status='pending' RETURNING user_id` → [ok=false: `UPDATE users +10` + `INSERT ledger refund`] / [пусто: `SELECT status` → 404 / `decide_complete`] |
+| Списание | `UPDATE users SET balance = balance - :cost WHERE id = :uid AND balance >= :cost RETURNING balance` (`:cost` — `Settings.generation_cost`) → `INSERT generations RETURNING id` → `INSERT ledger charge` |
+| Завершение | `UPDATE generations SET status, updated_at WHERE id AND status='pending' RETURNING user_id` → [ok=false: один оператор — CTE `INSERT ledger refund SELECT -amount FROM ledger WHERE generation_id AND type='charge' RETURNING amount` + `UPDATE users SET balance = balance + refund.amount`] / [пусто: `SELECT status` → 404 / `decide_complete`] |
 | Баланс | `SELECT u.balance, l.* FROM users u LEFT JOIN ledger l ... WHERE u.id = :uid ORDER BY l.id DESC` |
 | Сид | `SELECT pg_advisory_xact_lock(:key)` → пополнения → [carol credited] генерации и завершения |

@@ -50,7 +50,7 @@ testcontainers и SQLite не используются.
 |---|---------|-----------------|--------|
 | I | Test-first | tasks.md упорядочивает каждый шаг как «тест (red) → код (green) → рефакторинг»; красные тесты — коммиты `test:` | ✅ |
 | II | Зелёные коммиты | pre-commit: ruff check/format, mypy; `pytest -n 4` перед каждым не-`test:` коммитом; CI lint → typecheck → test → docker на каждый push (research.md R16); `test:` — только `SKIP=mypy` | ✅ |
-| III | Простота | модели только как схема (без загрузки объектов и unit-of-work для изменений), без репозиториев/DI-контейнеров/pydantic-settings; модули по одному на ответственность | ✅ |
+| III | Простота | модели только как схема (без загрузки объектов и unit-of-work для изменений), без репозиториев/DI-контейнеров; модули по одному на ответственность | ✅ |
 | IV | Покрытие ≥ 90% | `addopts` с `--cov=app --cov-branch --cov-fail-under=90`; исключение только `if __name__ == "__main__"` | ✅ |
 | V | Python 3.13, Poetry, Docker | Poetry для зависимостей и всех команд разработчика и тестового контейнера; образ `python:3.13-slim`; тесты в контейнере `tests` | ⚠️ см. Complexity Tracking |
 | VI | README | запуск, тесты, демо-пользователи и curl, письменная часть, допущения, что не сделано | ✅ (задача в tasks) |
@@ -60,6 +60,7 @@ testcontainers и SQLite не используются.
 | X | Только настоящий PostgreSQL | `db-test` (postgres:16); без `TEST_DATABASE_URL` интеграционные тесты падают | ✅ |
 | XI | Вычисления в PostgreSQL | `balance = balance ± N` в `UPDATE`, переход статуса `WHERE status='pending' RETURNING`, история и сортировка — одним `SELECT`; без процедур и триггеров | ✅ |
 | XII | Async + логирование | async-эндпоинты, SQLAlchemy async + asyncpg; JSON-логи через `QueueHandler`/`QueueListener`; ASGI-middleware `request_id`; 10 бизнес-событий; 4xx info/warning, 5xx error + traceback | ✅ |
+| XIV | Конфигурация через pydantic-settings | `Settings` в `settings.py`, создаётся в `create_app`, `migrations/env.py`, сиде; `.env.example` в репозитории; compose — `environment:` (research.md R10) | ✅ |
 
 **Gate (до Phase 0)**: пройден, одно обоснованное отклонение (V).
 
@@ -91,13 +92,13 @@ src/app/
 ├── api.py           # 4 эндпоинта; тонкие: схема → сервис → ответ
 ├── schemas.py       # Pydantic-модели запросов/ответов (StrictInt, StrictBool, длины)
 ├── services.py      # topup, start_generation, complete_generation, get_balance (AsyncSession, без commit)
-├── domain.py        # чистые функции decide_complete, compare_payment; доменные исключения; GENERATION_COST
+├── domain.py        # чистые функции decide_complete, compare_payment; доменные исключения
 ├── errors.py        # маппинг доменных исключений → HTTP + уровень лога
 ├── db.py            # движок, sessionmaker, зависимость get_session (транзакция на запрос)
 ├── models.py        # декларативные модели User, Payment, Generation, LedgerEntry (Base.metadata)
 ├── log.py           # JSON-форматтер, QueueHandler/QueueListener, request_id ContextVar, record factory
 ├── middleware.py    # ASGI RequestIdMiddleware: X-Request-ID, request.finished, 500 с traceback
-├── config.py        # DATABASE_URL, DB_POOL_SIZE (LOG_LEVEL — с логированием) из os.environ
+├── settings.py      # Settings (pydantic-settings): DATABASE_URL, DB_POOL_SIZE, LOG_LEVEL, GENERATION_COST, MAX_TOPUP_AMOUNT
 └── seed.py          # seed(session) + main(); python -m app.seed
 
 migrations/
@@ -116,6 +117,8 @@ tests/
 docker/entrypoint.sh # alembic upgrade head → [SEED_DEMO_DATA] python -m app.seed → exec "$@" (CMD uvicorn)
 Dockerfile           # builder / builder-dev / runtime / test
 docker-compose.yml   # app, db, db-test (profile test), tests (profile test)
+.env.example         # все переменные Settings с комментариями; .env — локально, вне git/Docker
+.dockerignore
 README.md
 ```
 

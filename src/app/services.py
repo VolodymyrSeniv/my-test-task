@@ -163,32 +163,7 @@ async def complete_generation(
         )
     ).scalar_one_or_none()
     if user_id is None:
-        # Not pending any more: decide from the status committed now (data-model.md).
-        # A repeat of the same result is a no-op, a contradicting one is a conflict;
-        # nothing is written on this path.
-        current = (
-            await session.execute(
-                select(Generation.user_id, Generation.status).where(Generation.id == generation_id)
-            )
-        ).one_or_none()
-        if current is None:
-            raise GenerationNotFound("no generation with this id")
-        decision = decide_complete(current.status, ok)
-        if decision is CompleteDecision.CONFLICT:
-            logger.warning(
-                "generation.complete_conflict",
-                extra={"generation_id": generation_id, "status": current.status, "ok": ok},
-            )
-            raise GenerationConflict(f"generation is already {current.status}")
-        if decision is CompleteDecision.APPLY:
-            # Still pending although the conditional UPDATE matched nothing: the data or
-            # the locking is broken. Fail loudly instead of answering 200.
-            raise RuntimeError(f"generation {generation_id} is pending but was not updated")
-        logger.info(
-            "generation.complete_noop",
-            extra={"generation_id": generation_id, "status": current.status},
-        )
-        return CompleteResult(id=generation_id, user_id=current.user_id, status=current.status)
+        return await _answer_finished(session, generation_id, ok)
     logger.info(
         f"generation.{new_status}", extra={"user_id": user_id, "generation_id": generation_id}
     )
@@ -208,6 +183,39 @@ async def complete_generation(
     return CompleteResult(id=generation_id, user_id=user_id, status=new_status)
 
 
+async def _answer_finished(
+    session: AsyncSession, generation_id: uuid.UUID, ok: bool
+) -> CompleteResult:
+    """complete() for a generation that is not pending (any more); writes nothing.
+
+    Decides from the status committed now (data-model.md): a repeat of the same result is a
+    no-op, a contradicting one is a conflict, a missing generation is not found.
+    """
+    current = (
+        await session.execute(
+            select(Generation.user_id, Generation.status).where(Generation.id == generation_id)
+        )
+    ).one_or_none()
+    if current is None:
+        raise GenerationNotFound("no generation with this id")
+    decision = decide_complete(current.status, ok)
+    if decision is CompleteDecision.CONFLICT:
+        logger.warning(
+            "generation.complete_conflict",
+            extra={"generation_id": generation_id, "status": current.status, "ok": ok},
+        )
+        raise GenerationConflict(f"generation is already {current.status}")
+    if decision is CompleteDecision.APPLY:
+        # Still pending although the conditional UPDATE matched nothing: the data or the
+        # locking is broken. Fail loudly instead of answering 200.
+        raise RuntimeError(f"generation {generation_id} is pending but was not updated")
+    logger.info(
+        "generation.complete_noop",
+        extra={"generation_id": generation_id, "status": current.status},
+    )
+    return CompleteResult(id=generation_id, user_id=current.user_id, status=current.status)
+
+
 def _refund_statement(generation_id: uuid.UUID) -> Update:
     """Refund exactly what this generation was charged, in one statement (constitution XI).
 
@@ -222,6 +230,7 @@ def _refund_statement(generation_id: uuid.UUID) -> Update:
             RETURNING user_id, amount)
         UPDATE users SET balance = balance + refund.amount
         FROM refund WHERE users.id = refund.user_id
+        RETURNING users.balance, refund.amount
     """
     charge = select(
         LedgerEntry.user_id,

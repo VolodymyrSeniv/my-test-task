@@ -183,7 +183,7 @@ README → Polish.
   невалидное тело → 422 без изменений в БД; сразу после ответа данные видны из отдельного
   соединения (ответ после коммита, research.md R3).
   Commit: `test: topup credits balance and records ledger entry`
-- [ ] T019 [US1] Реализовать: src/app/config.py (`DATABASE_URL`, `DB_POOL_SIZE` из `os.environ`,
+- [X] T019 [US1] Реализовать: src/app/config.py (`DATABASE_URL`, `DB_POOL_SIZE` из `os.environ`,
   research.md R10); src/app/db.py (фабрика движка и sessionmaker, зависимость
   `get_session` — sessionmaker из `request.app.state`, `session.begin()` на запрос, выход до
   отправки ответа; при

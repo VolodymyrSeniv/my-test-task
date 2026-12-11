@@ -44,3 +44,10 @@ class GenerationResponse(BaseModel):
     user_id: uuid.UUID
     status: GenerationStatus
     balance: int
+
+
+class ErrorResponse(BaseModel):
+    """Body of a domain error response (402, 404, 409)."""
+
+    detail: str
+    code: str

@@ -104,7 +104,7 @@ README → Polish.
   конституция IV). Первый момент, когда есть код и тесты к нему; с этого коммита порог
   проверяется при каждом прогоне.
   Commit: `chore: enable coverage gate (branch, fail-under 90)`
-- [ ] T009 Интеграционная инфраструктура и тесты схемы: tests/integration/conftest.py —
+- [X] T009 Интеграционная инфраструктура и тесты схемы: tests/integration/conftest.py —
   падение с понятной ошибкой без `TEST_DATABASE_URL`; sync session-фикстура
   `alembic upgrade head`; async-движок на сессию; autouse `TRUNCATE users, payments,
   generations, ledger RESTART IDENTITY CASCADE` перед тестом и проверка инварианта

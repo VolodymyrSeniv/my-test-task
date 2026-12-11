@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any
 
 import httpx
@@ -68,3 +69,37 @@ async def test_invalid_topup_returns_422_and_changes_nothing(
     assert response.status_code == 422
     for table in ("users", "payments", "ledger"):
         assert await _rows(engine, f"SELECT * FROM {table}") == []
+
+
+async def test_replayed_topup_does_not_credit_again(
+    client: httpx.AsyncClient, engine: AsyncEngine
+) -> None:
+    body = {"user_id": "alice", "payment_id": "pay-1", "amount": 100}
+    await client.post("/topup", json=body)
+
+    response = await client.post("/topup", json=body)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "user_id": "alice",
+        "payment_id": "pay-1",
+        "credited": False,
+        "balance": 100,
+    }
+    assert await _rows(engine, "SELECT balance FROM users") == [(100,)]
+    assert await _rows(engine, "SELECT count(*) FROM ledger") == [(1,)]
+
+
+async def test_concurrent_identical_topups_credit_exactly_once(
+    client: httpx.AsyncClient, engine: AsyncEngine
+) -> None:
+    body = {"user_id": "alice", "payment_id": "pay-1", "amount": 100}
+
+    responses = await asyncio.gather(*(client.post("/topup", json=body) for _ in range(20)))
+
+    assert [r.status_code for r in responses] == [200] * 20
+    assert sum(r.json()["credited"] for r in responses) == 1
+    assert {r.json()["balance"] for r in responses} == {100}
+    assert await _rows(engine, "SELECT balance FROM users") == [(100,)]
+    assert await _rows(engine, "SELECT count(*) FROM payments") == [(1,)]
+    assert await _rows(engine, "SELECT count(*) FROM ledger") == [(1,)]

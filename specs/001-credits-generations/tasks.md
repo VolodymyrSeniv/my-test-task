@@ -589,7 +589,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 - [X] T075 [US2] Исправления по `/code-review` PR #2: случай «слишком длинный `user_id`»;
   402-тест сверяет журнал и платежи целиком; 402/409 описаны в OpenAPI (`ErrorResponse`)
   (PR #2).
-- [ ] T076 Ветка `feat/settings`: вся конфигурация через `Settings` (pydantic-settings) в
+- [X] T076 Ветка `feat/settings`: вся конфигурация через `Settings` (pydantic-settings) в
   src/app/settings.py (конституция XIV, research.md R10). Коммиты по порядку:
   `docs: constitution v1.4.0 (configuration via pydantic-settings)`;
   `docs: constitution v1.4.1 (merge only after explicit owner approval)`;

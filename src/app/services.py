@@ -6,7 +6,7 @@ reading a value into Python, changing it and writing it back.
 
 from dataclasses import dataclass
 
-from sqlalchemy import insert, update
+from sqlalchemy import insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,9 +22,21 @@ class TopupResult:
 async def topup(session: AsyncSession, user_id: str, payment_id: str, amount: int) -> TopupResult:
     # The user row must exist for the foreign keys; created only by a topup (FR-005).
     await session.execute(pg_insert(User).values(id=user_id).on_conflict_do_nothing())
-    await session.execute(
-        insert(Payment).values(payment_id=payment_id, user_id=user_id, amount=amount)
-    )
+    # The unique payment_id serializes concurrent replays: a second INSERT waits for the
+    # first transaction and then does nothing (research.md R4).
+    inserted = (
+        await session.execute(
+            pg_insert(Payment)
+            .values(payment_id=payment_id, user_id=user_id, amount=amount)
+            .on_conflict_do_nothing()
+            .returning(Payment.payment_id)
+        )
+    ).scalar_one_or_none()
+    if inserted is None:
+        balance = (
+            await session.execute(select(User.balance).where(User.id == user_id))
+        ).scalar_one()
+        return TopupResult(credited=False, balance=balance)
     balance = (
         await session.execute(
             update(User)

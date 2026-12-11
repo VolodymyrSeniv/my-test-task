@@ -159,7 +159,7 @@ README → Polish.
   `ledger.generation_id`, `ledger.created_at`. Модели — только схема и построение
   операторов (research.md R2).
   Commit: `feat: declarative ORM models matching the schema`
-- [ ] T014 [P] [US1] Юнит-тесты `compare_payment(existing, request)` в
+- [X] T014 [P] [US1] Юнит-тесты `compare_payment(existing, request)` в
   tests/unit/test_domain.py: те же `user_id`/`amount` → duplicate; другой `user_id` или
   `amount` → conflict (research.md R4).
   Commit: `test: compare_payment detects duplicate and conflicting payment replays`

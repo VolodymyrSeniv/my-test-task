@@ -8,6 +8,9 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.main import create_app
+from tests.settings import make_settings
+
 pytestmark = pytest.mark.integration
 
 ALICE = uuid.UUID("a11ce000-0000-4000-8000-000000000001")
@@ -102,3 +105,20 @@ async def test_concurrent_generations_never_overspend(
     assert await _rows(engine, "SELECT balance FROM users") == [(0,)]
     assert await _rows(engine, "SELECT count(*) FROM generations") == [(3,)]
     assert await _rows(engine, "SELECT count(*) FROM ledger WHERE type = 'charge'") == [(3,)]
+
+
+async def test_generation_cost_comes_from_settings(
+    migrated_database: str, engine: AsyncEngine
+) -> None:
+    app = create_app(make_settings(migrated_database, db_pool_size=5, generation_cost=7))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        await _topup(client, ALICE, 10)
+        charged = await client.post("/generations", json={"user_id": str(ALICE)})
+        refused = await client.post("/generations", json={"user_id": str(ALICE)})
+    await app.state.engine.dispose()
+
+    assert charged.status_code == 201
+    assert charged.json()["balance"] == 3
+    assert refused.status_code == 402
+    assert await _rows(engine, "SELECT amount FROM ledger WHERE type = 'charge'") == [(-7,)]

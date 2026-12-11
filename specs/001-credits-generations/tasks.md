@@ -613,7 +613,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 - [X] T077 Перенесена в US3 как требование к T041/T042: сумма возврата = `-amount` записи
   `charge` этой генерации, одним SQL, плюс тест на смену `GENERATION_COST` между списанием и
   возвратом.
-- [ ] T078 Ветка `ci/bump-actions`: обновить мажорные версии `actions/checkout` и
+- [X] T078 Ветка `ci/bump-actions`: обновить мажорные версии `actions/checkout` и
   `actions/setup-python` в .github/workflows/ci.yml до актуальных на момент выполнения
   (проверить по релизам). *Детали поручения в этой сессии не получены — уточнить.*
   Commit: `ci: bump GitHub Actions to current major versions`

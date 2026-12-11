@@ -32,3 +32,8 @@ def test_subclass_of_a_mapped_error_uses_the_parent_mapping() -> None:
         pass
 
     assert error_info(UnknownUser()) == ErrorInfo(402, "insufficient_credits", logging.INFO)
+
+
+def test_unmapped_domain_error_fails_loudly() -> None:
+    with pytest.raises(LookupError, match="DomainError has no HTTP mapping"):
+        error_info(DomainError())

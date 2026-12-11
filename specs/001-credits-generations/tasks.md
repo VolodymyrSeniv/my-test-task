@@ -52,7 +52,7 @@ README → Polish.
 
 **Purpose**: раскладка пакета, зависимости, конфигурация mypy, pytest и тестовой БД.
 
-- [ ] T001 Создать каркас src-layout: src/app/__init__.py, tests/__init__.py,
+- [X] T001 Создать каркас src-layout: src/app/__init__.py, tests/__init__.py,
   tests/unit/__init__.py, tests/integration/__init__.py; в pyproject.toml —
   `packages = [{ include = "app", from = "src" }]` (research.md R1). С этого коммита
   каталоги из `[tool.mypy] files` существуют и mypy-хук проходит без `SKIP`.

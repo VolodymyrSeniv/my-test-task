@@ -244,7 +244,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   (4 воркера × (пул приложения 60 + overflow 10 + тестовый движок) ≈ 340 соединений,
   research.md R15).
   Commit: `build: raise db-test max_connections for parallel test workers`
-- [ ] T027 Тесты изоляции воркеров (red): tests/unit/test_test_databases.py — чистая функция
+- [X] T027 Тесты изоляции воркеров (red): tests/unit/test_test_databases.py — чистая функция
   `worker_database_url(base_url, worker_id)` из tests/integration/databases.py: `gw0` →
   имя базы `credits_test_gw0`, остальное в URL без изменений; `master` → URL как есть;
   проверка `_test` выполняется по базовому имени (до суффикса): `credits` → отказ,

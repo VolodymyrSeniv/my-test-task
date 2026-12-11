@@ -5,6 +5,9 @@
 # advisory lock.
 set -e
 
+# alembic.ini and migrations/ live in /app, whatever the caller's working directory.
+cd /app
+
 alembic upgrade head
 
 exec "$@"

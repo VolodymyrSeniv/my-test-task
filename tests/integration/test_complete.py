@@ -1,6 +1,8 @@
 """POST /generations/{id}/complete (US3, contracts/http-api.md)."""
 
+import asyncio
 import uuid
+from collections import Counter
 from typing import Any
 
 import httpx
@@ -94,6 +96,44 @@ async def test_refund_equals_the_charge_even_if_the_cost_changed(
     assert response.status_code == 200
     assert await _rows(engine, "SELECT balance FROM users") == [(25,)]
     assert await _rows(engine, "SELECT amount FROM ledger WHERE type = 'refund'") == [(10,)]
+
+
+@pytest.mark.parametrize(("ok", "status"), [(True, "done"), (False, "failed")])
+async def test_repeated_complete_with_same_result_is_a_noop(
+    client: httpx.AsyncClient, engine: AsyncEngine, ok: bool, status: str
+) -> None:
+    generation_id = await _pending_generation(client)
+    await client.post(f"/generations/{generation_id}/complete", json={"ok": ok})
+    balance = await _rows(engine, "SELECT balance FROM users")
+    ledger = await _rows(engine, "SELECT id, type, amount FROM ledger ORDER BY id")
+    updated_at = await _rows(engine, "SELECT updated_at FROM generations")
+
+    response = await client.post(f"/generations/{generation_id}/complete", json={"ok": ok})
+
+    assert response.status_code == 200
+    assert response.json() == {"id": str(generation_id), "user_id": str(ALICE), "status": status}
+    assert await _rows(engine, "SELECT balance FROM users") == balance
+    assert await _rows(engine, "SELECT id, type, amount FROM ledger ORDER BY id") == ledger
+    assert await _rows(engine, "SELECT updated_at FROM generations") == updated_at
+
+
+async def test_concurrent_failures_refund_exactly_once(
+    client: httpx.AsyncClient, engine: AsyncEngine
+) -> None:
+    """SC-003: 20 simultaneous ok=false for one generation -> one refund."""
+    generation_id = await _pending_generation(client)
+
+    responses = await asyncio.gather(
+        *(
+            client.post(f"/generations/{generation_id}/complete", json={"ok": False})
+            for _ in range(20)
+        )
+    )
+
+    assert Counter(r.status_code for r in responses) == {200: 20}
+    assert {r.json()["status"] for r in responses} == {"failed"}
+    assert await _rows(engine, "SELECT balance FROM users") == [(25,)]
+    assert await _rows(engine, "SELECT count(*) FROM ledger WHERE type = 'refund'") == [(1,)]
 
 
 @pytest.mark.parametrize(

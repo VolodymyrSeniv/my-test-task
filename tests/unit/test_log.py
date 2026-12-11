@@ -203,3 +203,13 @@ def test_disabled_uvicorn_access_log_stays_disabled() -> None:
         assert stream.getvalue() == ""
     finally:
         access.propagate = True
+
+
+def test_uvicorn_color_message_is_not_logged() -> None:
+    """uvicorn adds a copy of the message with ANSI colour codes; JSON keeps the plain one."""
+    record = _record("Uvicorn running", color_message="\x1b[1mUvicorn running\x1b[0m")
+
+    data = json.loads(JsonFormatter().format(record))
+
+    assert data["message"] == "Uvicorn running"
+    assert "color_message" not in data

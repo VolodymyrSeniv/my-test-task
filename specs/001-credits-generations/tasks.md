@@ -207,7 +207,7 @@ README → Polish.
   другим `user_id` или `amount` → 409 `payment_conflict`, балансы и история без изменений;
   если `user_id` новый — пользователь не создан (FR-004, FR-005).
   Commit: `test: topup with reused payment_id and different data returns 409`
-- [ ] T023 [US1] Реализовать ветку conflict в src/app/services.py: `compare_payment` →
+- [X] T023 [US1] Реализовать ветку conflict в src/app/services.py: `compare_payment` →
   `PaymentConflict` → rollback транзакции → 409.
   Commit: `feat: reject conflicting payment_id reuse with 409`
 

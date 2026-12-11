@@ -1,10 +1,20 @@
 """Application factory. Run with ``uvicorn --factory app.main:create_app``."""
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import config
 from app.api import router
+from app.domain import DomainError
+from app.errors import error_info
+
+
+async def _domain_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    # Does not log: the request log record takes its level from error_info (research.md R9).
+    assert isinstance(exc, DomainError)
+    info = error_info(exc)
+    return JSONResponse(status_code=info.status, content={"detail": str(exc), "code": info.code})
 
 
 def create_app(database_url: str | None = None, pool_size: int | None = None) -> FastAPI:
@@ -17,4 +27,5 @@ def create_app(database_url: str | None = None, pool_size: int | None = None) ->
     app.state.engine = engine
     app.state.sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
     app.include_router(router)
+    app.add_exception_handler(DomainError, _domain_error_handler)
     return app

@@ -33,6 +33,9 @@ services:
       LOG_LEVEL: INFO
       GENERATION_COST: "10"
       MAX_TOPUP_AMOUNT: "1000000000"
+      # Read by docker/entrypoint.sh, not by Settings: seed alice/bob/carol on start (FR-022).
+      # Only here; db-test and tests never get demo data.
+      SEED_DEMO_DATA: "true"
     depends_on:
       db:
         condition: service_healthy

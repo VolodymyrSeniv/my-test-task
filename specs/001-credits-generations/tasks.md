@@ -203,7 +203,7 @@ README → Polish.
   `INSERT … ON CONFLICT (payment_id) DO NOTHING RETURNING`; нет строки → `SELECT` платежа →
   `compare_payment` → duplicate → ответ с текущим балансом без записи (research.md R4).
   Commit: `feat: idempotent topup by payment_id`
-- [ ] T022 [US1] Тесты конфликта в tests/integration/test_topup.py: тот же `payment_id` с
+- [X] T022 [US1] Тесты конфликта в tests/integration/test_topup.py: тот же `payment_id` с
   другим `user_id` или `amount` → 409 `payment_conflict`, балансы и история без изменений;
   если `user_id` новый — пользователь не создан (FR-004, FR-005).
   Commit: `test: topup with reused payment_id and different data returns 409`

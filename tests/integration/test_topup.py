@@ -103,3 +103,28 @@ async def test_concurrent_identical_topups_credit_exactly_once(
     assert await _rows(engine, "SELECT balance FROM users") == [(100,)]
     assert await _rows(engine, "SELECT count(*) FROM payments") == [(1,)]
     assert await _rows(engine, "SELECT count(*) FROM ledger") == [(1,)]
+
+
+@pytest.mark.parametrize(
+    "replay",
+    [
+        pytest.param({"user_id": "bob", "payment_id": "pay-1", "amount": 100}, id="other-user"),
+        pytest.param({"user_id": "alice", "payment_id": "pay-1", "amount": 50}, id="other-amount"),
+    ],
+)
+async def test_payment_id_reused_with_different_data_returns_409(
+    client: httpx.AsyncClient, engine: AsyncEngine, replay: dict[str, Any]
+) -> None:
+    await client.post("/topup", json={"user_id": "alice", "payment_id": "pay-1", "amount": 100})
+
+    response = await client.post("/topup", json=replay)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "payment_conflict"
+    assert isinstance(response.json()["detail"], str)
+    # Nothing changed, and the new user_id "bob" was not created (FR-005).
+    assert await _rows(engine, "SELECT id, balance FROM users") == [("alice", 100)]
+    assert await _rows(engine, "SELECT payment_id, user_id, amount FROM payments") == [
+        ("pay-1", "alice", 100)
+    ]
+    assert await _rows(engine, "SELECT count(*) FROM ledger") == [(1,)]

@@ -167,3 +167,26 @@ async def test_failed_commit_never_returns_200(
     assert response.status_code == 500
     for table in ("users", "payments", "ledger"):
         assert await _rows(engine, f"SELECT * FROM {table}") == []
+
+
+async def test_user_id_in_any_standard_uuid_form_is_the_same_user(
+    client: httpx.AsyncClient, engine: AsyncEngine
+) -> None:
+    upper_braced = "{" + str(ALICE).upper() + "}"
+    no_dashes = ALICE.hex
+
+    first = await client.post(
+        "/topup", json={"user_id": upper_braced, "payment_id": "pay-1", "amount": 100}
+    )
+    second = await client.post(
+        "/topup", json={"user_id": no_dashes, "payment_id": "pay-2", "amount": 50}
+    )
+
+    assert first.json()["user_id"] == str(ALICE)
+    assert second.json() == {
+        "user_id": str(ALICE),
+        "payment_id": "pay-2",
+        "credited": True,
+        "balance": 150,
+    }
+    assert await _rows(engine, "SELECT id, balance FROM users") == [(ALICE, 150)]

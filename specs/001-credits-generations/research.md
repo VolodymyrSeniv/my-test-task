@@ -1,0 +1,197 @@
+# Research: Кредиты и генерации
+
+Стек и ключевые решения заданы заказчиком (см. plan.md → Technical Context). Здесь — решения
+по оставшимся вопросам реализации. Формат: Decision / Rationale / Alternatives.
+
+## R1. Раскладка пакета
+
+- **Decision**: src-layout, пакет `app` в `src/app/`; в `pyproject.toml`
+  `packages = [{ include = "app", from = "src" }]`. Миграции — `migrations/` в корне
+  (вне пакета и вне порога покрытия).
+- **Rationale**: `python -m app.seed` из спеки требует пакет `app`; mypy уже настроен на
+  `files = ["src", "tests"]`.
+- **Alternatives**: плоский `app/` в корне — расходится с конфигом mypy.
+
+## R2. SQL-слой: SQLAlchemy Core, а не ORM
+
+- **Decision**: таблицы — `sqlalchemy.Table` в `app/tables.py`; запросы — Core-выражения
+  (`update(...).where(...).returning(...)`, `postgresql.insert(...).on_conflict_do_nothing()`),
+  исполняемые через `AsyncSession.execute`.
+- **Rationale**: все операции — одиночные SQL-операторы с `RETURNING` (принцип XI); ORM с
+  identity map и unit-of-work flush тут не нужен и скрывает, какой SQL выполняется.
+- **Alternatives**: ORM-модели (`Mapped[...]`) — лишний слой; сырой `text()` — теряется
+  типизация и проверка имён колонок.
+
+## R3. Транзакции (Unit of Work)
+
+- **Decision**: сервисные функции принимают `AsyncSession` и никогда не вызывают
+  `commit`/`rollback`. В API зависимость `get_session` делает
+  `async with sessionmaker() as s, s.begin(): yield s` — commit при успехе, rollback при
+  исключении (доменная ошибка → rollback → exception handler → HTTP-код). В сиде —
+  один `session.begin()` на весь сид.
+- **Rationale**: принцип VIII (баланс + журнал атомарно) и FR-026 (атомарный сид под
+  `pg_advisory_xact_lock`, который держится до конца транзакции).
+- **Риск, проверяемый тестом**: commit должен завершиться **до** отправки ответа. В FastAPI
+  поведение выхода из yield-зависимостей менялось между версиями (0.106, 0.118 —
+  `Depends(scope=...)`). Для установленной версии фиксируем вариант, при котором выход
+  зависимости выполняется до отправки ответа (при необходимости `scope="function"`), и
+  закрепляем интеграционным тестом: сразу после ответа данные видны из другого соединения.
+- **Alternatives**: commit в каждом сервисе — ломает атомарность сида и снимает advisory
+  lock после первой операции; middleware-транзакция — сложнее, чем зависимость.
+
+## R4. Пополнение (идемпотентность по payment_id)
+
+- **Decision**, в одной транзакции:
+  1. `INSERT INTO users (id, balance) VALUES (:uid, 0) ON CONFLICT (id) DO NOTHING`;
+  2. `INSERT INTO payments (...) ON CONFLICT (payment_id) DO NOTHING RETURNING payment_id`;
+  3. строка не вернулась → `SELECT user_id, amount FROM payments WHERE payment_id = :pid`
+     → чистая функция `compare_payment(existing, request)` → `duplicate` (200, без изменений)
+     или `conflict` (доменная ошибка → rollback → 409);
+  4. вставлено → `UPDATE users SET balance = balance + :amount WHERE id = :uid
+     RETURNING balance` + `INSERT INTO ledger (type='topup', amount=+N, payment_id)`.
+- **Rationale**: уникальный ключ `payments.payment_id` сериализует одновременные повторы:
+  второй `INSERT` ждёт коммита первого и получает `DO NOTHING`; в READ COMMITTED следующий
+  `SELECT` уже видит закоммиченную строку. Шаг 1 нужен для FK; при 409 весь rollback
+  откатывает и созданного пользователя (FR-005 соблюдён).
+- **Alternatives**: «SELECT, потом INSERT» — гонка (запрещено принципом IX); ловить
+  `IntegrityError` — прерывает транзакцию в PostgreSQL, нужен savepoint.
+
+## R5. Списание за генерацию
+
+- **Decision**: `UPDATE users SET balance = balance - 10 WHERE id = :uid AND balance >= 10
+  RETURNING balance`; нет строки → `InsufficientCredits` (402, записей нет — в том числе
+  для неизвестного пользователя); есть → `INSERT INTO generations (user_id, status) VALUES
+  (:uid, 'pending') RETURNING id` (id — `gen_random_uuid()` по умолчанию) +
+  `INSERT INTO ledger (type='charge', amount=-10, generation_id)`.
+- **Rationale**: условный атомарный UPDATE — построчная блокировка, второй конкурент
+  перепроверяет `WHERE` после коммита первого (принципы IX, XI). `CHECK (balance >= 0)` —
+  страховка на уровне схемы.
+- **Alternatives**: `SELECT ... FOR UPDATE` + проверка в Python — запрещено XI.
+
+## R6. Завершение генерации
+
+- **Decision**: `UPDATE generations SET status = :new WHERE id = :id AND status = 'pending'
+  RETURNING user_id`. Строка вернулась: `ok=false` → `UPDATE users SET balance = balance + 10`
+  + `INSERT INTO ledger (type='refund', amount=+10, generation_id)`. Пусто → `SELECT status`:
+  нет задачи → 404; иначе чистая функция `decide_complete(status, ok)` → `noop` (200) или
+  `conflict` (409). Для `pending` функция возвращает `apply` (используется в юнит-тестах и
+  как защита от ошибочного состояния).
+- **Rationale**: переход из `pending` ровно один — конкуренты ждут блокировку строки и
+  получают пустой результат. Дополнительно частичный уникальный индекс
+  `ledger(generation_id) WHERE type = 'refund'` делает двойной возврат невозможным на уровне БД.
+- **Alternatives**: проверка статуса в Python перед UPDATE — гонка.
+
+## R7. Баланс и история одним снимком
+
+- **Decision**: один оператор `SELECT u.balance, l.* FROM users u LEFT JOIN ledger l ON
+  l.user_id = u.id WHERE u.id = :uid ORDER BY l.id DESC`. Нет строк → баланс 0, пустой список,
+  без записи (FR-017).
+- **Rationale**: один оператор — один снимок в READ COMMITTED, баланс всегда согласован с
+  выводимой историей; сортировка в SQL (XI). `ledger.id` — identity, монотонен по вставке.
+- **Alternatives**: два запроса — возможна несогласованность без REPEATABLE READ.
+
+## R8. Валидация входа
+
+- **Decision**: Pydantic v2: `amount: StrictInt` с `gt=0, le=1_000_000_000`; `ok: StrictBool`;
+  `user_id`: 1–64 символа, `payment_id`: 1–128; `generation_id` в пути — `UUID` (иначе 422);
+  `user_id` в `GET /balance` — обязательный query-параметр (иначе 422).
+- **Rationale**: без `Strict*` Pydantic в lax-режиме превращает `"10"` и `10.0` в `10`, а
+  спека требует 422 для строк и дробных. Верхний предел пополнения защищает от переполнения
+  `BIGINT` (допущение «разумный предел» из спеки; фиксируется в README).
+
+## R9. Логирование
+
+- **Decision**:
+  - JSON-форматтер (stdlib) пишет `ts`, `level`, `logger`, `message`, `request_id`, все поля
+    из `extra` и `exc` (traceback) при наличии.
+  - Неблокирующий вывод: корневой логгер → `QueueHandler(queue.Queue(-1))`; `QueueListener`
+    со `StreamHandler(stdout)` + JSON-форматтер, `respect_handler_level=True`. Подкласс
+    `QueueHandler` переопределяет `prepare()` и возвращает запись как есть (очередь
+    внутрипроцессная, сериализация не нужна; иначе stdlib склеивает traceback в `message`).
+    Listener стартует в lifespan приложения и в `main()` сида, останавливается при выходе.
+  - `request_id` — `ContextVar`; в каждую запись попадает через `logging.setLogRecordFactory`
+    (а не через фильтр хендлера) — тогда он есть и в записях, которые видит `caplog` в тестах.
+  - Middleware — чистый ASGI (не `BaseHTTPMiddleware`, у которого проблемы с contextvars):
+    берёт `X-Request-ID` или `uuid4().hex`, ставит contextvar, добавляет заголовок в ответ,
+    логирует `request.finished` (метод, путь, статус, длительность; 2xx — info,
+    4xx — warning). Необработанное исключение ловит сама, логирует `error` с traceback и
+    отвечает 500 с `X-Request-ID` (стандартный `ServerErrorMiddleware` Starlette стоит снаружи
+    пользовательских middleware и заголовок бы не добавил).
+  - Access-лог uvicorn отключён (`--no-access-log`), его заменяет `request.finished`.
+  - Бизнес-события (NFR-003) логируются в сервисных функциях:
+    `topup.credited`, `topup.duplicate`, `topup.conflict`, `generation.charged`,
+    `generation.insufficient_credits`, `generation.done`, `generation.failed`,
+    `credits.refunded`, `generation.complete_noop`, `generation.complete_conflict`.
+- **Известное ограничение**: событие пишется до коммита; если коммит упадёт, в логе останется
+  событие откатанной операции, а сразу за ним — 5xx с тем же `request_id`. Принято ради
+  простоты (сервис не знает о коммите по R3).
+- **Alternatives**: structlog / python-json-logger — лишние зависимости (конституция XII:
+  stdlib).
+
+## R10. Конфигурация
+
+- **Decision**: модуль `app/config.py` читает `os.environ`: `DATABASE_URL`,
+  `DB_POOL_SIZE` (по умолчанию 10), `LOG_LEVEL`, `SEED_DEMO_DATA`. Без pydantic-settings.
+- **Rationale**: четыре переменные не оправдывают зависимость (принцип III).
+
+## R11. Миграции и одновременный старт
+
+- **Decision**: Alembic с async-движком (`env.py` через `connection.run_sync`), одна
+  рукописная миграция `0001_initial`. В `env.py` до миграций выполняется
+  `SELECT pg_advisory_xact_lock(<key>)` в той же транзакции.
+- **Rationale**: FR-025 требует безопасного одновременного старта нескольких экземпляров;
+  без блокировки два `alembic upgrade head` гонятся на создании таблиц и `alembic_version`.
+
+## R12. Сид
+
+- **Decision**: модуль `app/seed.py`: `async def seed(session)` (один `session.begin()`
+  снаружи, первым оператором `pg_advisory_xact_lock(<seed key>)`), фиксированные
+  `payment_id` (`demo-alice-1`, `demo-bob-1`, `demo-carol-1`); задачи `carol` создаются,
+  только если `topup` вернул `credited=True`: три генерации, вторая → `ok=true`,
+  третья → `ok=false` (возврат), первая остаётся `pending`. Итог: alice 100, bob 10,
+  carol 45 − 30 + 10 = 25. `main()` — конфиг логов, движок, `asyncio.run`; запускается
+  `entrypoint.sh` только при `SEED_DEMO_DATA=true`.
+- **Rationale**: FR-021…FR-026; advisory lock сериализует экземпляры, проигравший видит
+  `credited=False` и ничего не делает.
+
+## R13. Тестовая инфраструктура
+
+- **Decision**:
+  - `tests/unit` — без БД и без моков БД: Pydantic-схемы, `decide_complete`,
+    `compare_payment`, маппинг доменных ошибок в HTTP, JSON-форматтер, record factory.
+  - `tests/integration` (маркер `integration`) — против `TEST_DATABASE_URL`; если
+    переменная не задана, интеграционные тесты **падают** с понятной ошибкой (а не
+    пропускаются), иначе порог покрытия молча проваливается или, хуже, конкурентность не
+    проверяется.
+  - Схема — один раз за сессию: sync session-фикстура вызывает `alembic upgrade head`
+    (так тестируется и миграция; sync-фикстура, потому что `env.py` сам запускает event loop).
+  - Перед каждым тестом `TRUNCATE users, payments, generations, ledger RESTART IDENTITY
+    CASCADE`; после каждого — autouse-проверка инварианта `balance = SUM(ledger.amount)` по
+    всем пользователям (принцип VIII, SC-004).
+  - HTTP — `httpx.AsyncClient(transport=ASGITransport(app))`; параллельность —
+    `asyncio.gather` (50 запросов для SC-001), пул соединений тестового движка ≥ числа
+    одновременных запросов.
+  - pytest-asyncio: `asyncio_mode = "auto"`, loop scope `session` для фикстур и тестов
+    (общий движок на сессию).
+  - Покрытие: `addopts = "--cov=app --cov-branch --cov-fail-under=90 --cov-report=term-missing"`;
+    исключение — только `if __name__ == "__main__":`.
+  - testcontainers не используются: БД поднимает `docker compose` (`db-test`, tmpfs, порт 5433).
+- **Rationale**: принципы I, IV, X; запрет SQLite и моков БД.
+
+## R14. Docker
+
+- **Decision**: multi-stage `Dockerfile` на `python:3.13-slim`:
+  - `builder` — Poetry, `poetry install --only main --no-root` в `/app/.venv`;
+  - `builder-dev` — от `builder`, `poetry install --no-root` (с dev-группой);
+  - `runtime` — чистый slim, копирует `.venv` из `builder`, `src/`, `migrations/`,
+    `alembic.ini`, `docker/entrypoint.sh`; `PATH=/app/.venv/bin:$PATH`; без Poetry;
+  - `test` — от `builder-dev` (Poetry есть), копирует `src/`, `tests/`, `migrations/`;
+    команда `poetry run pytest`.
+  - `docker-compose.yml`: `db` (postgres:16, volume, healthcheck `pg_isready`), `app`
+    (target `runtime`, порт 8000, `SEED_DEMO_DATA=true`, `depends_on: db: service_healthy`),
+    `db-test` (postgres:16, tmpfs, порт 5433, healthcheck) и `tests` (target `test`,
+    `TEST_DATABASE_URL` на `db-test`, `depends_on: db-test: service_healthy`) — последние два
+    в профиле `test`, чтобы `docker compose up` их не поднимал.
+- **Проверить при реализации**: что `docker compose run --rm tests` активирует профиль
+  `test` и для зависимости `db-test` (по документации Compose явно указанный сервис включает
+  свои профили; если нет — README даёт `docker compose --profile test run --rm tests`).

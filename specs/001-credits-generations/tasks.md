@@ -536,7 +536,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 **Independent Test**: двойной и параллельный запуск сида против `db-test` не меняет
 балансы (100/10/25), количество задач и журнал.
 
-- [ ] T064 Интеграционные тесты в tests/integration/test_seed.py: `seed(session)` в одной
+- [X] T064 Интеграционные тесты в tests/integration/test_seed.py: `seed(session)` в одной
   транзакции → балансы 100/10/25, у carol по одной задаче `pending`/`done`/`failed`, в
   журнале carol 5 операций; второй запуск → балансы, число задач и журнал те же; два
   одновременных запуска в разных сессиях (`asyncio.gather`) → то же; `run()` (точка входа
@@ -544,18 +544,26 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   `seed(session)` внутри `session.begin()`, затем исключение в том же блоке → в `users`,
   `payments`, `generations`, `ledger` 0 строк (seed и сервисы не коммитят сами, FR-026).
   Commit: `test: demo seed creates data once, atomically and idempotently`
-- [ ] T065 Реализовать src/app/seed.py: `seed(session)` — первым оператором
+- [X] T065 Реализовать src/app/seed.py: `seed(session)` — первым оператором
   `pg_advisory_xact_lock`, пополнения `demo-alice-1`/`demo-bob-1`/`demo-carol-1` через
   `services.topup`, задачи carol только при `credited=True` (три генерации, вторая
   `ok=true`, третья `ok=false`); `async def run()` — `Settings()` первым делом (конституция
   XIV), логи, движок из `settings.database_url`, `session.begin()`,
   `seed`; `main()` → `asyncio.run(run())` под `if __name__ == "__main__":` (research.md R12).
   Commit: `feat: idempotent demo seed under advisory lock`
-- [ ] T066 Добавить в docker/entrypoint.sh после миграций шаг
+  *При реализации:* `seed(session, generation_cost)` — стоимость из `Settings` (XIV);
+  `asyncio.run(run())` прямо под `if __name__`. Удаление advisory lock тесты не ловят
+  (мутант: 30/30 зелёных, 8×10 одновременных сидов без ошибок) — почему и от чего лок всё
+  равно защищает, записано в research.md R12. Доп. тест FR-023: сид проходит через сервисы
+  (их бизнес-события в логе; повтор — только `topup.duplicate` ×3).
+- [X] T066 Добавить в docker/entrypoint.sh после миграций шаг
   `if [ "$SEED_DEMO_DATA" = "true" ]; then python -m app.seed; fi` (не `&&`: явное ветвление
   читается однозначно и не зависит от тонкостей `set -e` в списках команд) и `SEED_DEMO_DATA: "true"` у сервиса `app` в docker-compose.yml
   (у `tests`/`db-test` — нет).
   Commit: `build: run demo seed on app start when SEED_DEMO_DATA is true`
+  *Проверено вручную:* `docker compose down -v && docker compose up --build -d --wait` →
+  `GET /balance` alice/bob/carol = 100/10/25 (операций 1/1/5); `docker compose restart app`
+  → те же балансы и число операций, в логе повторного сида `topup.duplicate` ×3.
 
 **Checkpoint**: полный прогон зелёный, pre-commit проходит; `docker compose up --build` →
 балансы alice/bob/carol = 100/10/25.

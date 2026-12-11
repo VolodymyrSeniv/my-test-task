@@ -195,7 +195,7 @@ README → Polish.
   кладётся в `app.state` (без аргументов — из config.py); роутер и exception handlers из
   src/app/errors.py; модульного `app = create_app()` нет (uvicorn `--factory`).
   Commit: `feat: POST /topup credits balance in one transaction`
-- [ ] T020 [US1] Тесты повтора в tests/integration/test_topup.py: повтор того же запроса →
+- [X] T020 [US1] Тесты повтора в tests/integration/test_topup.py: повтор того же запроса →
   200, `credited: false`, баланс и история без изменений; 20 одновременных одинаковых
   пополнений (`asyncio.gather`) → зачислено ровно один раз (SC-002).
   Commit: `test: topup replay with same payment_id does not credit twice`

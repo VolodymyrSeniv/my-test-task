@@ -145,7 +145,7 @@
 ## R10. Конфигурация
 
 - **Decision**: модуль `app/config.py` читает `os.environ`: `DATABASE_URL`,
-  `DB_POOL_SIZE` (по умолчанию 10); `LOG_LEVEL` добавляется вместе с логированием (T047 в tasks.md).
+  `DB_POOL_SIZE` (по умолчанию 10); `LOG_LEVEL` добавляется вместе с логированием (T048 в tasks.md).
   `SEED_DEMO_DATA` в Python не читается — его проверяет `entrypoint.sh`. Без
   pydantic-settings.
 - **Rationale**: две-три переменные не оправдывают зависимость; переменные появляются вместе
@@ -194,6 +194,9 @@
     (общий движок на сессию).
   - Покрытие: `addopts = "--cov=app --cov-branch --cov-fail-under=90 --cov-report=term-missing"`;
     исключение — только `if __name__ == "__main__":`.
+    Порог включается отдельным коммитом после первого `feat:`, а не в Setup: при нуле тестов
+    pytest-cov с `--cov-fail-under` возвращает код 1, а не 5 (проверено на pytest 9.2.0,
+    pytest-cov 7.1.0).
   - testcontainers не используются: БД поднимает `docker compose` (`db-test`, tmpfs, порт 5433).
 - **Rationale**: принципы I, IV, X; запрет SQLite и моков БД.
 

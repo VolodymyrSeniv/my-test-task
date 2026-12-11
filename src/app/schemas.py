@@ -7,7 +7,7 @@ contract requires 422 for strings and fractional amounts.
 import uuid
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StrictInt, StrictStr
+from pydantic import BaseModel, Field, StrictBool, StrictInt, StrictStr
 
 # PostgreSQL text cannot store NUL; rejecting it here keeps such input a 422, not a 500.
 _NO_NUL = r"^[^\x00]*$"
@@ -43,6 +43,17 @@ class GenerationResponse(BaseModel):
     user_id: uuid.UUID
     status: GenerationStatus
     balance: int
+
+
+class CompleteRequest(BaseModel):
+    # Strict: "true" or 1 are not a provider's answer; they get 422.
+    ok: StrictBool
+
+
+class CompleteResponse(BaseModel):
+    id: uuid.UUID
+    user_id: uuid.UUID
+    status: GenerationStatus
 
 
 class ErrorResponse(BaseModel):

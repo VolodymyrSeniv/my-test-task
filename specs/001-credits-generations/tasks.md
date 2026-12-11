@@ -411,7 +411,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 **Goal**: сервис, БД и тесты поднимаются командами из quickstart.md. README и демо-данные
 этой story — в фазах 9 и 10.
 
-**Independent Test**: `docker compose up --build` → `curl localhost:8000/balance?user_id=x`
+**Independent Test**: `docker compose up --build` → `curl "localhost:8000/balance?user_id=a11ce000-0000-4000-8000-000000000001"`
 отвечает 200; `docker compose run --rm tests` зелёный.
 
 - [ ] T051 [P] [US5] Создать Dockerfile со стадиями `builder` (Poetry, `poetry install

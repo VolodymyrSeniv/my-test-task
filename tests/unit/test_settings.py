@@ -124,3 +124,16 @@ def test_test_database_url_in_environment_is_not_configuration(
     settings = Settings()
 
     assert str(settings.database_url) == URL
+
+
+def test_validation_error_does_not_reveal_the_database_password(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The startup error goes to logs; a wrong scheme must not leak the credentials."""
+    monkeypatch.setenv("DATABASE_URL", "postgresql://app:Pr0dPass@db/credits")
+
+    with pytest.raises(ValidationError) as error:
+        Settings()
+
+    assert "database_url" in str(error.value)
+    assert "Pr0dPass" not in str(error.value)

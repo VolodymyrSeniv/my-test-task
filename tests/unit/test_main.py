@@ -1,6 +1,8 @@
 """create_app wiring that needs no database: creating an engine does not connect."""
 
+from collections.abc import MutableMapping
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -63,3 +65,21 @@ async def test_engine_is_disposed_on_shutdown(monkeypatch: pytest.MonkeyPatch) -
         assert disposed == []
 
     assert disposed == [app.state.engine]
+
+
+async def test_lifespan_protocol_passes_through_the_middleware_stack() -> None:
+    """Under uvicorn, startup and shutdown arrive as ASGI lifespan messages through every
+    middleware; an HTTP-only middleware must let them through."""
+    app = create_app(make_settings(URL, db_pool_size=1))
+    incoming = [{"type": "lifespan.startup"}, {"type": "lifespan.shutdown"}]
+    sent: list[str] = []
+
+    async def receive() -> dict[str, str]:
+        return incoming.pop(0)
+
+    async def send(message: MutableMapping[str, Any]) -> None:
+        sent.append(message["type"])
+
+    await app({"type": "lifespan", "asgi": {"version": "3.0"}, "state": {}}, receive, send)
+
+    assert sent == ["lifespan.startup.complete", "lifespan.shutdown.complete"]

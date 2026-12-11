@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 
 import httpx
 import pytest
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.main import create_app
 from tests.settings import make_settings
@@ -38,12 +38,17 @@ async def _boom_mid_stream() -> StreamingResponse:
     return StreamingResponse(chunks())
 
 
+async def _unavailable() -> JSONResponse:
+    return JSONResponse({"detail": "try later"}, status_code=503)
+
+
 @pytest.fixture
 async def client(migrated_database: str) -> AsyncIterator[httpx.AsyncClient]:
     """The real app plus two failing routes; app exceptions become responses, not raises."""
     app = create_app(make_settings(migrated_database, db_pool_size=5))
     app.add_api_route("/test/boom", _boom)
     app.add_api_route("/test/boom-mid-stream", _boom_mid_stream)
+    app.add_api_route("/test/unavailable", _unavailable)
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
@@ -203,3 +208,15 @@ async def test_failure_after_the_response_started_is_logged_with_traceback(
     assert record.levelno == logging.ERROR
     assert record.__dict__["status"] == 200
     assert record.exc_info is not None
+
+
+async def test_server_error_response_without_exception_is_logged_as_error(
+    client: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    response = await client.get("/test/unavailable")
+
+    assert response.status_code == 503
+    record = _finished(caplog)
+    assert record.levelno == logging.ERROR
+    assert record.__dict__["status"] == 503
+    assert record.exc_info is None

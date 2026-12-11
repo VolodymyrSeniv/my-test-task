@@ -18,8 +18,13 @@ request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
 # runs with --no-access-log (request.finished replaces it), which leaves that logger silent.
 _UVICORN_LOGGERS = ("uvicorn", "uvicorn.error")
 
-# Attributes every LogRecord has; anything else on a record came from `extra`.
-_RECORD_ATTRIBUTES = frozenset(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
+# Attributes every LogRecord has; anything else on a record came from `extra`. Plus
+# uvicorn's color_message, a copy of the message with ANSI colour codes.
+_RECORD_ATTRIBUTES = frozenset(logging.makeLogRecord({}).__dict__) | {
+    "message",
+    "asctime",
+    "color_message",
+}
 
 
 class JsonFormatter(logging.Formatter):

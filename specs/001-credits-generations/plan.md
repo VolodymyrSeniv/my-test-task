@@ -26,7 +26,7 @@ httpx, ruff, mypy, pre-commit. Управление — Poetry.
 **Storage**: PostgreSQL 16 (`db` для приложения, `db-test` на tmpfs для тестов)
 
 **Testing**: pytest + pytest-asyncio; `tests/unit` без БД (без моков БД), `tests/integration`
-(маркер `integration`) против `db-test` через `TEST_DATABASE_URL`; параллельность —
+(маркер `integration`) против `db-test` через `TEST_DATABASE_URL`; `pytest -n 4` (pytest-xdist, своя БД на воркер, research.md R15); параллельность —
 `asyncio.gather` + `httpx.AsyncClient(ASGITransport)`; `--cov-branch --cov-fail-under=90`.
 testcontainers и SQLite не используются.
 
@@ -49,7 +49,7 @@ testcontainers и SQLite не используются.
 | # | Принцип | Как выполняется | Статус |
 |---|---------|-----------------|--------|
 | I | Test-first | tasks.md упорядочивает каждый шаг как «тест (red) → код (green) → рефакторинг»; красные тесты — коммиты `test:` | ✅ |
-| II | Зелёные коммиты | pre-commit: ruff check/format, mypy; pytest перед каждым не-`test:` коммитом; `test:` — только `SKIP=mypy` | ✅ |
+| II | Зелёные коммиты | pre-commit: ruff check/format, mypy; `pytest -n 4` перед каждым не-`test:` коммитом; CI lint → typecheck → test → docker на каждый push (research.md R16); `test:` — только `SKIP=mypy` | ✅ |
 | III | Простота | модели только как схема (без загрузки объектов и unit-of-work для изменений), без репозиториев/DI-контейнеров/pydantic-settings; модули по одному на ответственность | ✅ |
 | IV | Покрытие ≥ 90% | `addopts` с `--cov=app --cov-branch --cov-fail-under=90`; исключение только `if __name__ == "__main__"` | ✅ |
 | V | Python 3.13, Poetry, Docker | Poetry для зависимостей и всех команд разработчика и тестового контейнера; образ `python:3.13-slim`; тесты в контейнере `tests` | ⚠️ см. Complexity Tracking |
@@ -111,6 +111,8 @@ tests/
 └── integration/     # conftest (миграции, TRUNCATE, инвариант), topup, generations, complete,
                      # balance, concurrency, logging/request_id, seed
 
+
+.github/workflows/ci.yml  # lint → typecheck → test (БД через docker compose) → docker, fail fast
 docker/entrypoint.sh # alembic upgrade head → [SEED_DEMO_DATA] python -m app.seed → exec "$@" (CMD uvicorn)
 Dockerfile           # builder / builder-dev / runtime / test
 docker-compose.yml   # app, db, db-test (profile test), tests (profile test)
@@ -123,7 +125,7 @@ README.md
 ## Implementation Notes (для /speckit-tasks)
 
 - **Порядок**: инфраструктура (зависимости, pyproject, compose `db-test`, conftest) →
-  домен (юнит, чистые функции) → схема и миграция → US1 topup → US2 generations →
+  домен (юнит, чистые функции) → схема и миграция → US1 topup → CI и параллельные тесты → US2 generations →
   US3 complete → US4 balance → логирование и request_id → сид → Docker/compose app → README.
 - **Обязательные интеграционные тесты** (FR-020, SC-001…SC-009): недостаток кредитов,
   повторный `payment_id` (последовательно и 20 параллельно), возврат при ошибке, повторный

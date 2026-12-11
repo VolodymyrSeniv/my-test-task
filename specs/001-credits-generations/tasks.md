@@ -64,7 +64,7 @@ README → Polish.
 - [X] T003 Подключить плагин mypy: `plugins = ["pydantic.mypy"]` в `[tool.mypy]`
   pyproject.toml (после T002 — плагину нужен установленный pydantic).
   Commit: `chore: enable pydantic mypy plugin`
-- [ ] T004 Настроить pytest в pyproject.toml: `[tool.pytest.ini_options]` — `testpaths`,
+- [X] T004 Настроить pytest в pyproject.toml: `[tool.pytest.ini_options]` — `testpaths`,
   маркер `integration`, `asyncio_mode = "auto"`, loop scope `session` для фикстур и тестов
   (research.md R13). Порог покрытия здесь НЕ включать: проверено (pytest 9.2.0, pytest-cov
   7.1.0), что при нуле тестов `--cov-fail-under=90` даёт код 1 вместо 5 — Setup-коммиты

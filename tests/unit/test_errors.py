@@ -25,3 +25,10 @@ def test_domain_error_maps_to_status_code_and_log_level(
     exc: DomainError, expected: ErrorInfo
 ) -> None:
     assert error_info(exc) == expected
+
+
+def test_subclass_of_a_mapped_error_uses_the_parent_mapping() -> None:
+    class UnknownUser(InsufficientCredits):
+        pass
+
+    assert error_info(UnknownUser()) == ErrorInfo(402, "insufficient_credits", logging.INFO)

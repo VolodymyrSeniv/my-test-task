@@ -240,7 +240,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 - [X] T025 Добавить dev-зависимость `pytest-xdist` через Poetry (pyproject.toml, poetry.lock)
   (research.md R15).
   Commit: `build: add pytest-xdist`
-- [ ] T026 В docker-compose.yml у `db-test` — `command: postgres -c max_connections=500`
+- [X] T026 В docker-compose.yml у `db-test` — `command: postgres -c max_connections=500`
   (4 воркера × (пул приложения 60 + overflow 10 + тестовый движок) ≈ 340 соединений,
   research.md R15).
   Commit: `build: raise db-test max_connections for parallel test workers`

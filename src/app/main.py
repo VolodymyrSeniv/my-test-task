@@ -10,7 +10,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.api import router
 from app.domain import DomainError
 from app.errors import error_info
-from app.log import configure_logging
+from app.log import configure_logging, install_request_id_factory
+from app.middleware import RequestIdMiddleware, report_expected_failure
 from app.settings import Settings
 
 
@@ -18,6 +19,7 @@ async def _domain_error_handler(request: Request, exc: Exception) -> JSONRespons
     # Does not log: the request log record takes its level from error_info (research.md R9).
     assert isinstance(exc, DomainError)
     info = error_info(exc)
+    report_expected_failure(info.log_level)
     return JSONResponse(status_code=info.status, content={"detail": str(exc), "code": info.code})
 
 
@@ -46,4 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
     app.include_router(router)
     app.add_exception_handler(DomainError, _domain_error_handler)
+    app.add_middleware(RequestIdMiddleware)
+    # Records carry request_id from the start, also without the lifespan (tests, caplog).
+    install_request_id_factory()
     return app

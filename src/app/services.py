@@ -7,7 +7,7 @@ reading a value into Python, changing it and writing it back.
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -111,3 +111,27 @@ async def start_generation(
     return GenerationResult(
         id=generation.id, user_id=user_id, status=generation.status, balance=balance
     )
+
+
+@dataclass(frozen=True)
+class CompleteResult:
+    id: uuid.UUID
+    user_id: uuid.UUID
+    status: str
+
+
+async def complete_generation(
+    session: AsyncSession, generation_id: uuid.UUID, ok: bool
+) -> CompleteResult:
+    new_status = "done" if ok else "failed"
+    # Only a pending generation moves: concurrent completes queue on the row lock and the
+    # later ones find it no longer pending (research.md R6).
+    user_id = (
+        await session.execute(
+            update(Generation)
+            .where(Generation.id == generation_id, Generation.status == "pending")
+            .values(status=new_status, updated_at=func.now())
+            .returning(Generation.user_id)
+        )
+    ).scalar_one()
+    return CompleteResult(id=generation_id, user_id=user_id, status=new_status)

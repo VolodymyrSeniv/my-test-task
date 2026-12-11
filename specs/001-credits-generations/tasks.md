@@ -564,6 +564,11 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   *Проверено вручную:* `docker compose down -v && docker compose up --build -d --wait` →
   `GET /balance` alice/bob/carol = 100/10/25 (операций 1/1/5); `docker compose restart app`
   → те же балансы и число операций, в логе повторного сида `topup.duplicate` ×3.
+  По `/code-review` PR #10: суммы bob/carol следуют `GENERATION_COST` (пара `test:` →
+  `fix:`; при 20 сид раньше падал на третьей генерации), тест `run()` не зависит от
+  экспортированных переменных `Settings`, у сида `NullPool`. Оставлено осознанно: фатальный
+  сбой сида и зависимость задач carol от `credited` (research.md R12); константы UUID в
+  тестах — отдельные (сверка с FR-021, а не с кодом).
 
 **Checkpoint**: полный прогон зелёный, pre-commit проходит; `docker compose up --build` →
 балансы alice/bob/carol = 100/10/25.

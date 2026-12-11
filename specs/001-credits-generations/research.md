@@ -12,15 +12,29 @@
   `files = ["src", "tests"]`.
 - **Alternatives**: плоский `app/` в корне — расходится с конфигом mypy.
 
-## R2. SQL-слой: SQLAlchemy Core, а не ORM
+## R2. SQL-слой: декларативные ORM-модели как схема, запросы — одиночные SQL-операторы
 
-- **Decision**: таблицы — `sqlalchemy.Table` в `app/tables.py`; запросы — Core-выражения
-  (`update(...).where(...).returning(...)`, `postgresql.insert(...).on_conflict_do_nothing()`),
-  исполняемые через `AsyncSession.execute`.
-- **Rationale**: все операции — одиночные SQL-операторы с `RETURNING` (принцип XI); ORM с
-  identity map и unit-of-work flush тут не нужен и скрывает, какой SQL выполняется.
-- **Alternatives**: ORM-модели (`Mapped[...]`) — лишний слой; сырой `text()` — теряется
-  типизация и проверка имён колонок.
+- **Decision**: схема описана декларативными моделями SQLAlchemy 2.0 в `app/models.py`
+  (`DeclarativeBase`, `Mapped[...]`, `mapped_column`): `User`, `Payment`, `Generation`,
+  `LedgerEntry` — с теми же колонками, `CHECK`-ограничениями и частичными индексами, что в
+  `migrations/versions/0001_initial.py`. Модели используются **только** для описания схемы и
+  построения операторов: `update(User).where(...).values(balance=User.balance - N)
+  .returning(...)`, `insert(Payment).on_conflict_do_nothing(...).returning(...)`, `select(...)`,
+  исполняемых через `AsyncSession.execute`.
+- **Запрещено** (принцип XI): загружать объекты моделей и менять их атрибуты в Python для
+  баланса и статусов (`user.balance -= 10`, `generation.status = ...`, `session.add` + flush
+  как способ изменить баланс/статус). Identity map и unit-of-work flush не участвуют в
+  изменении данных.
+- **Соответствие миграции**: интеграционный тест сравнивает `Base.metadata` с БД после
+  миграций через `alembic.autogenerate.compare_metadata` и требует пустой diff. Alembic
+  сравнивает таблицы, колонки, типы, nullability, внешние ключи и индексы (включая
+  уникальные), но не `CHECK`-ограничения и не индексы по выражению (`id DESC` он пропускает с
+  предупреждением) — `CHECK` покрыты tests/integration/test_schema.py.
+- **Rationale**: типизированные атрибуты (`User.balance`) вместо строк и `Table.c.balance`;
+  mypy проверяет имена колонок; при этом каждый запрос остаётся одним явным SQL-оператором.
+- **Alternatives**: Core `Table` (исходное решение) — равнозначно по SQL, но менее читаемо и
+  хуже типизируется; полноценный ORM с загрузкой объектов — нарушает принцип XI; сырой
+  `text()` — теряется типизация.
 
 ## R3. Транзакции (Unit of Work)
 
@@ -145,7 +159,7 @@
 ## R10. Конфигурация
 
 - **Decision**: модуль `app/config.py` читает `os.environ`: `DATABASE_URL`,
-  `DB_POOL_SIZE` (по умолчанию 10); `LOG_LEVEL` добавляется вместе с логированием (T048 в tasks.md).
+  `DB_POOL_SIZE` (по умолчанию 10); `LOG_LEVEL` добавляется вместе с логированием (T051 в tasks.md).
   `SEED_DEMO_DATA` в Python не читается — его проверяет `entrypoint.sh`. Без
   pydantic-settings.
 - **Rationale**: две-три переменные не оправдывают зависимость; переменные появляются вместе

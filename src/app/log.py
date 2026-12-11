@@ -1,5 +1,6 @@
 """Structured JSON logging with stdlib logging (constitution XII, research.md R9)."""
 
+import copy
 import json
 import logging
 import queue
@@ -73,13 +74,17 @@ def install_request_id_factory() -> None:
 
 
 class _PassThroughQueueHandler(QueueHandler):
-    """Enqueue the record as is.
+    """Enqueue a copy with the message rendered now, the traceback left apart.
 
-    The queue is in-process, so nothing needs pickling; the stock prepare() would format the
-    message and fold the traceback into it, losing the separate exc field.
+    The stock prepare() would also fold the traceback into the message, losing the separate
+    exc field. The message itself is rendered here, on the caller's thread, so arguments
+    changed after the call cannot alter what is written later by the listener.
     """
 
     def prepare(self, record: logging.LogRecord) -> logging.LogRecord:
+        record = copy.copy(record)
+        record.msg = record.getMessage()
+        record.args = None
         return record
 
 

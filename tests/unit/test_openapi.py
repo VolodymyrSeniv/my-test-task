@@ -1,0 +1,36 @@
+"""The generated OpenAPI schema documents the domain error responses (contracts/http-api.md)."""
+
+from typing import Any
+
+import pytest
+
+from app.main import create_app
+
+URL = "postgresql+asyncpg://user:secret@localhost:5432/credits_test"
+
+
+@pytest.fixture(scope="module")
+def schema() -> dict[str, Any]:
+    openapi: dict[str, Any] = create_app(database_url=URL, pool_size=1).openapi()
+    return openapi
+
+
+@pytest.mark.parametrize(
+    ("path", "status"),
+    [
+        pytest.param("/topup", "409", id="topup-payment-conflict"),
+        pytest.param("/generations", "402", id="generation-insufficient-credits"),
+    ],
+)
+def test_domain_error_response_is_documented(
+    schema: dict[str, Any], path: str, status: str
+) -> None:
+    responses = schema["paths"][path]["post"]["responses"]
+
+    assert status in responses
+    body = responses[status]["content"]["application/json"]["schema"]
+    assert body == {"$ref": "#/components/schemas/ErrorResponse"}
+    assert set(schema["components"]["schemas"]["ErrorResponse"]["required"]) == {
+        "detail",
+        "code",
+    }

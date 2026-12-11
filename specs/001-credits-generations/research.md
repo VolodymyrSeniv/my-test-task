@@ -173,8 +173,13 @@
   - `db_pool_size: PositiveInt = 10`;
   - `log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"` (читает
     логирование, T059);
-  - `generation_cost: PositiveInt = 10` (FR-006);
-  - `max_topup_amount: PositiveInt = 1_000_000_000` (R8).
+  - `generation_cost: Credits = 10` (FR-006);
+  - `max_topup_amount: Credits = 1_000_000_000` (R8);
+  - `Credits` — `PositiveInt` не больше 1_000_000_000: одна операция не может переполнить
+    `BIGINT` (spec → Assumptions). Это граница валидации, а не значение конфигурации.
+
+  Ошибки валидации не показывают входные значения (`hide_input_in_errors=True`): иначе
+  неверный `DATABASE_URL` попал бы в лог вместе с паролем.
 
   `model_config`: `env_file=".env"`, `extra="forbid"`. Приоритет источников —
   стандартный для pydantic-settings: аргументы конструктора → переменные окружения → `.env`.
@@ -191,7 +196,8 @@
   `TEST_DATABASE_URL` — переменная тестовой инфраструктуры, не поле `Settings`: тесты читают
   её из `os.environ`, она передаётся в команде запуска тестов (quickstart, CI) и в `.env` не
   записывается — там она была бы лишним ключом и ошибкой. Тесты создают `Settings`
-  явно с `_env_file=None`, чтобы локальный `.env` разработчика не влиял на результат.
+  через `tests/settings.py::make_settings` — только из аргументов конструктора и
+  дефолтов: ни `.env`, ни экспортированные переменные разработчика на тесты не влияют.
 - **Файлы**: `.env.example` в репозитории — все переменные с комментариями и значениями для
   локального запуска; `.env` — в `.gitignore` и `.dockerignore`. docker compose задаёт
   переменные контейнерам в `environment:` и `.env` не использует: `docker compose up`

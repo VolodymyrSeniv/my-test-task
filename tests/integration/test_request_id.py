@@ -238,7 +238,7 @@ async def test_empty_request_id_header_is_replaced_by_a_generated_one(
     assert _finished(caplog).__dict__["request_id"] == generated
 
 
-async def _balance_with_header(client: httpx.AsyncClient, value: str) -> httpx.Response:
+async def _balance_with_header(client: httpx.AsyncClient, value: str | bytes) -> httpx.Response:
     return await client.get(
         "/balance", params={"user_id": str(ALICE)}, headers={"X-Request-ID": value}
     )
@@ -259,3 +259,32 @@ async def test_request_that_ends_without_a_response_is_logged_not_crashed(
     assert record.__dict__["status"] is None
     assert record.__dict__["request_id"] == "req-silent"
     assert record.exc_info is None
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param("r" * 129, id="too-long"),
+        pytest.param("has space", id="space"),
+        pytest.param("<script>", id="markup"),
+        pytest.param('a"b', id="quote"),
+        pytest.param(b"\xe9", id="non-ascii"),
+    ],
+)
+async def test_unsafe_request_id_is_replaced_by_a_generated_one(
+    client: httpx.AsyncClient, caplog: pytest.LogCaptureFixture, value: str | bytes
+) -> None:
+    """The id lands in every log record and in the response, so only a bounded, safe form
+    of it is accepted (contracts/http-api.md)."""
+    response = await _balance_with_header(client, value)
+
+    generated = response.headers["X-Request-ID"]
+    assert re.fullmatch(r"[0-9a-f]{32}", generated)
+    assert _finished(caplog).__dict__["request_id"] == generated
+
+
+@pytest.mark.parametrize("value", ["r" * 128, "Req-1.2_x", "0"])
+async def test_safe_request_id_is_echoed_as_is(client: httpx.AsyncClient, value: str) -> None:
+    response = await _balance_with_header(client, value)
+
+    assert response.headers["X-Request-ID"] == value

@@ -7,23 +7,20 @@ concurrency suite would prove nothing (constitution X).
 import asyncio
 import os
 from collections.abc import AsyncIterator
-from pathlib import Path
 
 import httpx
 import pytest
 from alembic import command
-from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.main import create_app
 from tests.integration.databases import (
+    alembic_config,
     create_database_if_missing,
     is_test_database,
     worker_database_url,
 )
-
-ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
 
 # Larger than the biggest asyncio.gather fan-out in the tests (50 requests, SC-001), so that
 # concurrent requests really hit the database at the same time instead of queueing for a
@@ -79,9 +76,7 @@ def migrated_database(database_url: str) -> str:
     Sync on purpose: migrations/env.py runs its own event loop.
     """
     asyncio.run(_recreate_schema(database_url))
-    config = Config(str(ALEMBIC_INI))
-    config.set_main_option("sqlalchemy.url", database_url)
-    command.upgrade(config, "head")
+    command.upgrade(alembic_config(database_url), "head")
     return database_url
 
 

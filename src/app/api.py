@@ -1,6 +1,8 @@
 """HTTP endpoints: validate input, call a service, shape the response."""
 
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request
 
 from app import services
 from app.db import Session
@@ -11,8 +13,18 @@ from app.schemas import (
     TopupRequest,
     TopupResponse,
 )
+from app.settings import Settings
 
 router = APIRouter()
+
+
+def get_settings(request: Request) -> Settings:
+    """The Settings create_app was built with (constitution XIV)."""
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+AppSettings = Annotated[Settings, Depends(get_settings)]
 
 
 @router.post("/topup", responses={409: {"model": ErrorResponse}})
@@ -27,8 +39,10 @@ async def post_topup(body: TopupRequest, session: Session) -> TopupResponse:
 
 
 @router.post("/generations", status_code=201, responses={402: {"model": ErrorResponse}})
-async def post_generation(body: GenerationRequest, session: Session) -> GenerationResponse:
-    result = await services.start_generation(session, body.user_id)
+async def post_generation(
+    body: GenerationRequest, session: Session, settings: AppSettings
+) -> GenerationResponse:
+    result = await services.start_generation(session, body.user_id, settings.generation_cost)
     return GenerationResponse(
         id=result.id, user_id=result.user_id, status=result.status, balance=result.balance
     )

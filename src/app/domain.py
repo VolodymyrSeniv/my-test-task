@@ -41,3 +41,22 @@ def compare_payment(existing: PaymentDetails, requested: PaymentDetails) -> Paym
     if existing == requested:
         return PaymentReplay.DUPLICATE
     return PaymentReplay.CONFLICT
+
+
+class CompleteDecision(StrEnum):
+    APPLY = "apply"
+    NOOP = "noop"
+    CONFLICT = "conflict"
+
+
+def decide_complete(status: str, ok: bool) -> CompleteDecision:
+    """What a provider result means for a generation in the given status (data-model.md).
+
+    pending -> apply; a final status that matches the result -> noop (a replay);
+    a final status that contradicts it -> conflict.
+    """
+    if status == "pending":
+        return CompleteDecision.APPLY
+    if (status == "done") == ok:
+        return CompleteDecision.NOOP
+    return CompleteDecision.CONFLICT

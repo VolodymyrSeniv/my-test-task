@@ -1,0 +1,11 @@
+# Local configuration never goes into an image (constitution XIV).
+.env
+.git/
+.venv/
+.idea/
+.claude/
+**/__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage

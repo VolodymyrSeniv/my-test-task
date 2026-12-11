@@ -117,7 +117,8 @@
 ## R8. Валидация входа
 
 - **Decision**: Pydantic v2: `amount: StrictInt` с `gt=0, le=1_000_000_000`; `ok: StrictBool`;
-  `user_id` — `UUID` (в теле и в query `GET /balance`; не UUID или отсутствует → 422),
+  `user_id` — `UUID` (в теле и в query `GET /balance`; не UUID или отсутствует → 422; любая
+  стандартная запись UUID принимается, в ответе — канонический вид),
   `payment_id`: 1–128 символов без NUL (PostgreSQL `TEXT` не хранит NUL; иначе INSERT дал бы
   500); `generation_id` в пути — `UUID` (иначе 422). `users.id` и все `user_id` в БД —
   `UUID`: тип проверяет и база.

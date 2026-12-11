@@ -87,7 +87,7 @@ specs/001-credits-generations/
 ```text
 src/app/
 ├── __init__.py
-├── main.py          # create_app(): роуты, exception handlers, middleware, lifespan (логи, движок)
+├── main.py          # create_app(database_url, pool_size): движок, роуты, handlers, middleware, lifespan (логи)
 ├── api.py           # 4 эндпоинта; тонкие: схема → сервис → ответ
 ├── schemas.py       # Pydantic-модели запросов/ответов (StrictInt, StrictBool, длины)
 ├── services.py      # topup, start_generation, complete_generation, get_balance (AsyncSession, без commit)
@@ -97,7 +97,7 @@ src/app/
 ├── tables.py        # SQLAlchemy Core Table-определения (MetaData)
 ├── log.py           # JSON-форматтер, QueueHandler/QueueListener, request_id ContextVar, record factory
 ├── middleware.py    # ASGI RequestIdMiddleware: X-Request-ID, request.finished, 500 с traceback
-├── config.py        # DATABASE_URL, DB_POOL_SIZE, LOG_LEVEL, SEED_DEMO_DATA из os.environ
+├── config.py        # DATABASE_URL, DB_POOL_SIZE (LOG_LEVEL — с логированием) из os.environ
 └── seed.py          # seed(session) + main(); python -m app.seed
 
 migrations/
@@ -111,7 +111,7 @@ tests/
 └── integration/     # conftest (миграции, TRUNCATE, инвариант), topup, generations, complete,
                      # balance, concurrency, logging/request_id, seed
 
-docker/entrypoint.sh # alembic upgrade head → [SEED_DEMO_DATA] python -m app.seed → exec uvicorn
+docker/entrypoint.sh # alembic upgrade head → [SEED_DEMO_DATA] python -m app.seed → exec "$@" (CMD uvicorn)
 Dockerfile           # builder / builder-dev / runtime / test
 docker-compose.yml   # app, db, db-test (profile test), tests (profile test)
 README.md

@@ -69,6 +69,9 @@ Request: `{ "user_id": "alice" }`
 
 ## Маппинг доменных ошибок
 
+Единственный источник уровня лога для доменных 4xx: его использует запись `request.finished`;
+exception handler сам не логирует.
+
 | Исключение | HTTP | `code` | Уровень лога |
 |------------|------|--------|--------------|
 | `PaymentConflict` | 409 | `payment_conflict` | warning |

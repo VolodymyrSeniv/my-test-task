@@ -97,6 +97,9 @@ def configure_logging(level: str, stream: TextIO | None = None) -> Iterator[None
     output.setFormatter(JsonFormatter())
     listener = QueueListener(records, output, respect_handler_level=True)
     queue_handler = _PassThroughQueueHandler(records)
+    # On the handler too: loggers with a level of their own (uvicorn.error is INFO) are not
+    # filtered by the root logger's level when their records propagate.
+    queue_handler.setLevel(level)
 
     root = logging.getLogger()
     root_level = root.level

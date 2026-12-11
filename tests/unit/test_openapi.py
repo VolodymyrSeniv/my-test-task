@@ -45,3 +45,23 @@ def test_balance_documents_the_validation_error(schema: dict[str, Any]) -> None:
     assert set(responses) == {"200", "422"}
     body = responses["422"]["content"]["application/json"]["schema"]
     assert body == {"$ref": "#/components/schemas/HTTPValidationError"}
+
+
+@pytest.mark.parametrize(
+    ("model", "field", "component", "values"),
+    [
+        ("GenerationResponse", "status", "GenerationStatus", ["pending", "done", "failed"]),
+        ("CompleteResponse", "status", "GenerationStatus", ["pending", "done", "failed"]),
+        ("Operation", "type", "OperationType", ["topup", "charge", "refund"]),
+    ],
+)
+def test_status_and_operation_type_are_named_string_enums(
+    schema: dict[str, Any], model: str, field: str, component: str, values: list[str]
+) -> None:
+    """Since the StrEnum refactor the enums are shared components referenced by $ref; their
+    values are the strings of the JSON contract (contracts/http-api.md)."""
+    components = schema["components"]["schemas"]
+
+    assert components[model]["properties"][field] == {"$ref": f"#/components/schemas/{component}"}
+    assert components[component]["type"] == "string"
+    assert components[component]["enum"] == values

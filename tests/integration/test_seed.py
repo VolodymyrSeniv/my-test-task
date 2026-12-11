@@ -148,6 +148,9 @@ async def test_run_seeds_the_database_from_settings(
     tmp_path: Path,
 ) -> None:
     """SC-009: the entry point reads DATABASE_URL through Settings and seeds that database."""
+    # Only DATABASE_URL: an exported GENERATION_COST or LOG_LEVEL must not change the result.
+    for name in ("DB_POOL_SIZE", "LOG_LEVEL", "GENERATION_COST", "MAX_TOPUP_AMOUNT"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("DATABASE_URL", migrated_database)
     monkeypatch.chdir(tmp_path)  # no developer .env
 

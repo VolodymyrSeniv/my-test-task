@@ -139,3 +139,19 @@ async def test_user_id_in_any_standard_uuid_form_is_returned_canonical(
     assert response.status_code == 200
     assert response.json()["user_id"] == str(ALICE)
     assert response.json()["balance"] == 40
+
+
+async def test_user_without_ledger_entries_has_empty_history(
+    client: httpx.AsyncClient, engine: AsyncEngine
+) -> None:
+    """LEFT JOIN yields one row of NULL ledger columns; it is not an operation.
+
+    The API never creates such a user (the row comes with its topup), so it is inserted
+    directly here.
+    """
+    async with engine.begin() as conn:
+        await conn.execute(text("INSERT INTO users (id) VALUES (:id)"), {"id": ALICE})
+
+    response = await client.get("/balance", params={"user_id": str(ALICE)})
+
+    assert response.json() == {"user_id": str(ALICE), "balance": 0, "operations": []}

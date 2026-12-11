@@ -514,9 +514,16 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   поведение `or uuid4().hex`).
   По живому прогону в `docker compose`: логгер `uvicorn.access` не перенаправляется (иначе
   он включался обратно вопреки `--no-access-log`), `color_message` uvicorn не пишется в JSON,
-  healthcheck `app` — раз в секунду на старте и раз в 30 с после (каждая проверка — строка
+  healthcheck `app` — раз в секунду на старте и раз в 10 с после (каждая проверка — строка
   `request.finished`). Известное ограничение: первые две строки uvicorn («Started server
   process», «Waiting for application startup») — текст, до запуска lifespan.
+  По `/code-review` PR #9 (пары `test:` → `fix:`): поля `extra` не перетирают `ts`/`level`/
+  `logger`/`message`/`request_id`; `LOG_LEVEL` стоит и на `QueueHandler` (фильтрует логгеры
+  со своим уровнем, как `uvicorn.error`); сообщение рендерится в потоке вызова (`prepare()`
+  копирует запись, `msg` готов, `args=None`); запрос без `http.response.start` — `warning`
+  со `status: null`, без падения; `X-Request-ID` принимается только `[A-Za-z0-9._-]{1,128}`
+  (контракт, NFR-002, R9 обновлены). Не исправлено: события пишутся до коммита (R9,
+  известное ограничение).
 
 **Checkpoint**: полный прогон зелёный, pre-commit проходит.
 

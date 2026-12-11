@@ -295,7 +295,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   `user_id` — data-model.md `users.id`; `id` — data-model.md `generations.id`; `status` —
   data-model.md `generations.status`.
   Commit: `feat: generation request and response schemas`
-- [ ] T033 [US2] Интеграционные тесты в tests/integration/test_generations.py: баланс 25 →
+- [X] T033 [US2] Интеграционные тесты в tests/integration/test_generations.py: баланс 25 →
   201, `status: pending`, баланс 15, запись `ledger` `charge` −10 со ссылкой на задачу;
   баланс 9 → 402 `insufficient_credits`, задача не создана, история без изменений;
   неизвестный пользователь → 402 и ни одной записи в БД; 50 одновременных запросов при

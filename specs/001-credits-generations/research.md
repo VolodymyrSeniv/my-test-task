@@ -117,8 +117,10 @@
 ## R8. Валидация входа
 
 - **Decision**: Pydantic v2: `amount: StrictInt` с `gt=0, le=1_000_000_000`; `ok: StrictBool`;
-  `user_id`: 1–64 символа, `payment_id`: 1–128; `generation_id` в пути — `UUID` (иначе 422);
-  `user_id` в `GET /balance` — обязательный query-параметр (иначе 422).
+  `user_id` — `UUID` (в теле и в query `GET /balance`; не UUID или отсутствует → 422),
+  `payment_id`: 1–128 символов без NUL (PostgreSQL `TEXT` не хранит NUL; иначе INSERT дал бы
+  500); `generation_id` в пути — `UUID` (иначе 422). `users.id` и все `user_id` в БД —
+  `UUID`: тип проверяет и база.
 - **Rationale**: без `Strict*` Pydantic в lax-режиме превращает `"10"` и `10.0` в `10`, а
   спека требует 422 для строк и дробных. Верхний предел пополнения защищает от переполнения
   `BIGINT` (допущение спеки о пределе пополнения; фиксируется в README).

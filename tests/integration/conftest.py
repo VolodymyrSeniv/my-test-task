@@ -13,10 +13,15 @@ import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import make_url, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.main import create_app
+from tests.integration.databases import (
+    create_database_if_missing,
+    is_test_database,
+    worker_database_url,
+)
 
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
 
@@ -45,22 +50,25 @@ async def _recreate_schema(url: str) -> None:
 
 
 @pytest.fixture(scope="session")
-def database_url() -> str:
-    url = os.environ.get("TEST_DATABASE_URL")
-    if not url:
+def database_url(worker_id: str) -> str:
+    """This worker's database: TEST_DATABASE_URL, plus ``_<worker_id>`` under xdist."""
+    base_url = os.environ.get("TEST_DATABASE_URL")
+    if not base_url:
         pytest.fail(
             "TEST_DATABASE_URL is not set. Integration tests need a real PostgreSQL: "
             "`docker compose --profile test up -d db-test` and "
             "TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5433/credits_test",
             pytrace=False,
         )
-    database = make_url(url).database or ""
-    if not database.endswith("_test"):
+    # Checked on the base name, before the worker suffix is added.
+    if not is_test_database(base_url):
         pytest.fail(
-            f"Refusing to use database {database!r} from TEST_DATABASE_URL: integration tests "
-            "drop and recreate its schema, so its name must end with '_test'.",
+            "Refusing to use the database from TEST_DATABASE_URL: integration tests drop and "
+            "recreate its schema, so its name must end with '_test'.",
             pytrace=False,
         )
+    url = worker_database_url(base_url, worker_id)
+    asyncio.run(create_database_if_missing(base_url, url))
     return url
 
 

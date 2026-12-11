@@ -81,7 +81,7 @@ class RequestIdMiddleware:
                 message = {**message, "headers": headers}
             await send(message)
 
-        def finished(level: int, final_status: int, exc_info: bool = False) -> None:
+        def finished(level: int, final_status: int | None, exc_info: bool = False) -> None:
             logger.log(
                 level,
                 "request.finished",
@@ -115,7 +115,11 @@ class RequestIdMiddleware:
                 )
                 await send_with_request_id({"type": "http.response.body", "body": _INTERNAL_ERROR})
                 return
-            assert status is not None
+            if status is None:
+                # The app returned without a response (e.g. the client went away first):
+                # nothing to answer, but the request is still accounted for.
+                finished(logging.WARNING, None)
+                return
             finished(_level(status, outcome), status)
         finally:
             _outcome.reset(outcome_token)

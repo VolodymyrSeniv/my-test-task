@@ -9,9 +9,9 @@
 docker compose up --build
 ```
 
-Ожидается: `db` healthy → в логах `app` JSON-записи миграций и сида (`topup.credited` ×3,
-`generation.charged` ×3, `generation.done`, `generation.failed`, `credits.refunded`) →
-uvicorn слушает `:8000`.
+Ожидается: `db` healthy → миграции (без вывода в лог) → в логах `app` JSON-записи сида
+(`topup.credited` ×3, `generation.charged` ×3, `generation.done`, `generation.failed`,
+`credits.refunded`) → uvicorn слушает `:8000`.
 
 Демо-пользователи (константы `user_id`, spec.md FR-021):
 

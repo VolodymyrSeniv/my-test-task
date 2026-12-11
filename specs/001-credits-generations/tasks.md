@@ -252,7 +252,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   равно `credits_test` + `_<worker_id>` под xdist и базовому имени без него (красный под
   `pytest -n 4`: до T028 все воркеры делят одну БД).
   Commit: `test: each xdist worker uses its own test database`
-- [ ] T028 Реализовать tests/integration/databases.py (`worker_database_url`, проверка `_test`
+- [X] T028 Реализовать tests/integration/databases.py (`worker_database_url`, проверка `_test`
   по базовому имени) и использовать в tests/integration/conftest.py: фикстура берёт
   `worker_id` (pytest-xdist; `master` без xdist), через AUTOCOMMIT-соединение к базовой БД
   создаёт `credits_test_<worker>`, если её нет (`CREATE DATABASE` вне транзакции), затем

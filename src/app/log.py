@@ -36,18 +36,18 @@ class JsonFormatter(logging.Formatter):
     """
 
     def format(self, record: logging.LogRecord) -> str:
-        # Extras first, core fields last: a library's extra={"level": ...} cannot overwrite
-        # the fields log filtering relies on.
         data: dict[str, Any] = {
-            key: value for key, value in record.__dict__.items() if key not in _RECORD_ATTRIBUTES
+            "ts": datetime.fromtimestamp(record.created, UTC).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+            "request_id": getattr(record, "request_id", None),
         }
-        data.update(
-            ts=datetime.fromtimestamp(record.created, UTC).isoformat(),
-            level=record.levelname,
-            logger=record.name,
-            message=record.getMessage(),
-            request_id=getattr(record, "request_id", None),
-        )
+        for key, value in record.__dict__.items():
+            # A library's extra={"level": ...} must not overwrite the fields log filtering
+            # relies on; the core fields also stay first in the line.
+            if key not in _RECORD_ATTRIBUTES and key not in data:
+                data[key] = value
         if record.exc_info:
             data["exc"] = self.formatException(record.exc_info)
         # default=str: UUIDs and other ids are logged as their text form.

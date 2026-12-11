@@ -13,41 +13,49 @@ docker compose up --build
 `generation.charged` ×3, `generation.done`, `generation.failed`, `credits.refunded`) →
 uvicorn слушает `:8000`.
 
+Демо-пользователи (константы `user_id`, spec.md FR-021):
+
 ```bash
-curl -s 'localhost:8000/balance?user_id=alice'   # balance 100
-curl -s 'localhost:8000/balance?user_id=bob'     # balance 10
-curl -s 'localhost:8000/balance?user_id=carol'   # balance 25, 5 операций
+ALICE=a11ce000-0000-4000-8000-000000000001
+BOB=b0b00000-0000-4000-8000-000000000002
+CAROL=ca201000-0000-4000-8000-000000000003
+```
+
+```bash
+curl -s "localhost:8000/balance?user_id=$ALICE"   # balance 100
+curl -s "localhost:8000/balance?user_id=$BOB"     # balance 10
+curl -s "localhost:8000/balance?user_id=$CAROL"   # balance 25, 5 операций
 ```
 
 ## 2. Идемпотентность сида (SC-009)
 
 ```bash
 docker compose restart app
-curl -s 'localhost:8000/balance?user_id=carol'   # те же 25 и те же 5 операций
+curl -s "localhost:8000/balance?user_id=$CAROL"   # те же 25 и те же 5 операций
 ```
 
 ## 3. Ручные сценарии
 
 ```bash
 # 402: у bob ровно на одну генерацию
-curl -si -X POST localhost:8000/generations -H 'content-type: application/json' -d '{"user_id":"bob"}'   # 201
-curl -si -X POST localhost:8000/generations -H 'content-type: application/json' -d '{"user_id":"bob"}'   # 402
+curl -si -X POST localhost:8000/generations -H 'content-type: application/json' -d "{\"user_id\":\"$BOB\"}"   # 201
+curl -si -X POST localhost:8000/generations -H 'content-type: application/json' -d "{\"user_id\":\"$BOB\"}"   # 402
 
 # повторный payment_id
 curl -s -X POST localhost:8000/topup -H 'content-type: application/json' \
-  -d '{"user_id":"alice","payment_id":"demo-alice-1","amount":100}'      # credited: false
+  -d "{\"user_id\":\"$ALICE\",\"payment_id\":\"demo-alice-1\",\"amount\":100}"   # credited: false
 curl -si -X POST localhost:8000/topup -H 'content-type: application/json' \
-  -d '{"user_id":"bob","payment_id":"demo-alice-1","amount":100}'        # 409
+  -d "{\"user_id\":\"$BOB\",\"payment_id\":\"demo-alice-1\",\"amount\":100}"     # 409
 
 # возврат и повторный complete
 GEN=$(curl -s -X POST localhost:8000/generations -H 'content-type: application/json' \
-  -d '{"user_id":"alice"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
+  -d "{\"user_id\":\"$ALICE\"}" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
 curl -s -X POST localhost:8000/generations/$GEN/complete -H 'content-type: application/json' -d '{"ok":false}'  # failed
 curl -s -X POST localhost:8000/generations/$GEN/complete -H 'content-type: application/json' -d '{"ok":false}'  # failed, без 2-го возврата
 curl -si -X POST localhost:8000/generations/$GEN/complete -H 'content-type: application/json' -d '{"ok":true}'  # 409
 
 # request id
-curl -si -H 'X-Request-ID: demo-123' 'localhost:8000/balance?user_id=alice' | grep -i x-request-id   # demo-123
+curl -si -H 'X-Request-ID: demo-123' "localhost:8000/balance?user_id=$ALICE" | grep -i x-request-id   # demo-123
 ```
 
 ## 4. Тесты в контейнере

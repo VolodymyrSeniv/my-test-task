@@ -7,7 +7,7 @@ PostgreSQL 16. Все суммы — `BIGINT` (принцип VII). Перечи
 
 | Колонка | Тип | Ограничения |
 |---------|-----|-------------|
-| `id` | `TEXT` | PK; внешний `user_id` (1–64 символа, проверяется на входе) |
+| `id` | `UUID` | PK; внешний `user_id` от клиента (сервис не генерирует) |
 | `balance` | `BIGINT` | `NOT NULL DEFAULT 0`, `CHECK (balance >= 0)` |
 
 - Создаётся только при пополнении (`INSERT ... ON CONFLICT DO NOTHING`), FR-005.
@@ -19,7 +19,7 @@ PostgreSQL 16. Все суммы — `BIGINT` (принцип VII). Перечи
 | Колонка | Тип | Ограничения |
 |---------|-----|-------------|
 | `payment_id` | `TEXT` | PK (уникальность платежа, FR-003) |
-| `user_id` | `TEXT` | `NOT NULL`, FK → `users.id` |
+| `user_id` | `UUID` | `NOT NULL`, FK → `users.id` |
 | `amount` | `BIGINT` | `NOT NULL`, `CHECK (amount > 0)` |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
 
@@ -30,7 +30,7 @@ PostgreSQL 16. Все суммы — `BIGINT` (принцип VII). Перечи
 | Колонка | Тип | Ограничения |
 |---------|-----|-------------|
 | `id` | `UUID` | PK, `DEFAULT gen_random_uuid()` |
-| `user_id` | `TEXT` | `NOT NULL`, FK → `users.id` |
+| `user_id` | `UUID` | `NOT NULL`, FK → `users.id` |
 | `status` | `TEXT` | `NOT NULL DEFAULT 'pending'`, `CHECK (status IN ('pending','done','failed'))` |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()`; обновляется в том же `UPDATE`, что и статус |
@@ -58,7 +58,7 @@ done/failed ── другой результат ──▶ 409
 | Колонка | Тип | Ограничения |
 |---------|-----|-------------|
 | `id` | `BIGINT` | PK, `GENERATED ALWAYS AS IDENTITY` (порядок истории) |
-| `user_id` | `TEXT` | `NOT NULL`, FK → `users.id` |
+| `user_id` | `UUID` | `NOT NULL`, FK → `users.id` |
 | `type` | `TEXT` | `NOT NULL`, `CHECK (type IN ('topup','charge','refund'))` |
 | `amount` | `BIGINT` | `NOT NULL`, сумма со знаком |
 | `payment_id` | `TEXT` | NULL, FK → `payments.payment_id` |

@@ -9,27 +9,27 @@
 Request:
 
 ```json
-{ "user_id": "alice", "payment_id": "pay-123", "amount": 100 }
+{ "user_id": "a11ce000-0000-4000-8000-000000000001", "payment_id": "pay-123", "amount": 100 }
 ```
 
-- `user_id`: строка 1–64; `payment_id`: строка 1–128; `amount`: строго целое, `1..1_000_000_000`.
+- `user_id`: UUID (строка в каноническом виде); `payment_id`: строка 1–128 без NUL; `amount`: строго целое, `1..1_000_000_000`.
 
 | Статус | Когда | Тело |
 |--------|-------|------|
 | 200 | зачислено | `{"user_id","payment_id","credited": true,"balance"}` |
 | 200 | повтор того же платежа (те же `user_id`/`amount`) | `{"user_id","payment_id","credited": false,"balance"}` |
 | 409 | `payment_id` уже использован с другими `user_id`/`amount` | `{"detail", "code": "payment_conflict"}` |
-| 422 | невалидное тело (`amount` ≤ 0, дробное, строка, нет поля и т.д.) | FastAPI validation |
+| 422 | невалидное тело (`user_id` не UUID, `amount` ≤ 0, дробное, строка, нет поля и т.д.) | FastAPI validation |
 
 ## POST /generations
 
-Request: `{ "user_id": "alice" }`
+Request: `{ "user_id": "a11ce000-0000-4000-8000-000000000001" }` (`user_id` — UUID)
 
 | Статус | Когда | Тело |
 |--------|-------|------|
 | 201 | списано 10, задача создана | `{"id": "<uuid>","user_id","status": "pending","balance"}` |
 | 402 | баланс < 10 или пользователь неизвестен | `{"detail", "code": "insufficient_credits"}` |
-| 422 | невалидное тело | FastAPI validation |
+| 422 | невалидное тело (в т.ч. `user_id` не UUID) | FastAPI validation |
 
 ## POST /generations/{id}/complete
 
@@ -43,16 +43,16 @@ Request: `{ "user_id": "alice" }`
 | 409 | результат противоречит финальному статусу | `{"detail", "code": "generation_conflict"}` |
 | 422 | невалидный `id` или тело | FastAPI validation |
 
-## GET /balance?user_id=alice
+## GET /balance?user_id=a11ce000-0000-4000-8000-000000000001
 
 | Статус | Когда | Тело |
 |--------|-------|------|
 | 200 | всегда для валидного `user_id` (неизвестный → 0 и `[]`, без записи) | см. ниже |
-| 422 | нет `user_id` | FastAPI validation |
+| 422 | нет `user_id` или он не UUID | FastAPI validation |
 
 ```json
 {
-  "user_id": "carol",
+  "user_id": "ca201000-0000-4000-8000-000000000003",
   "balance": 25,
   "operations": [
     { "id": 5, "type": "refund", "amount": 10, "payment_id": null,

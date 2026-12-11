@@ -71,6 +71,7 @@ def test_valid_generation_request_is_accepted() -> None:
     [
         pytest.param({"user_id": ""}, id="user-id-empty"),
         pytest.param({"user_id": "alice"}, id="user-id-not-uuid"),
+        pytest.param({"user_id": USER_ID + "0"}, id="user-id-too-long"),
         pytest.param({"user_id": 42}, id="user-id-number"),
         pytest.param({}, id="user-id-missing"),
     ],

@@ -145,7 +145,9 @@
   - `request_id` — `ContextVar`; в каждую запись попадает через `logging.setLogRecordFactory`
     (а не через фильтр хендлера) — тогда он есть и в записях, которые видит `caplog` в тестах.
   - Middleware — чистый ASGI (не `BaseHTTPMiddleware`, у которого проблемы с contextvars):
-    берёт `X-Request-ID` или `uuid4().hex`, ставит contextvar, добавляет заголовок в ответ,
+    берёт `X-Request-ID`, если он соответствует `[A-Za-z0-9._-]{1,128}` (значение попадает в
+    каждую запись лога и в ответ — длинный или произвольный текст раздувал бы логи и позволял
+    подделывать строки), иначе `uuid4().hex`; ставит contextvar, добавляет заголовок в ответ,
     логирует `request.finished` (метод, путь, статус, длительность). Уровень: 2xx — info;
     доменный 4xx — уровень из маппинга ошибок (`errors.py`, contracts/http-api.md), который
     exception handler передаёт middleware через ContextVar; прочие 4xx (422, неизвестный

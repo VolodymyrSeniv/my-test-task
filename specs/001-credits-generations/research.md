@@ -48,8 +48,11 @@
 - **Риск, проверяемый тестом**: commit должен завершиться **до** отправки ответа. В FastAPI
   поведение выхода из yield-зависимостей менялось между версиями (0.106, 0.118 —
   `Depends(scope=...)`). Для установленной версии фиксируем вариант, при котором выход
-  зависимости выполняется до отправки ответа (при необходимости `scope="function"`), и
-  закрепляем интеграционным тестом: сразу после ответа данные видны из другого соединения.
+  зависимости выполняется до отправки ответа: в FastAPI 0.167 это `scope="function"`
+  (проверено по коду: зависимости scope `"request"` закрываются после `await response(...)`).
+  Доказательство — тест с падающим `AsyncSession.commit`: ответ 500 и пустые таблицы (с
+  `scope` по умолчанию тест красный). Проверка «данные видны сразу после ответа» этого не
+  доказывает: `httpx.ASGITransport` возвращает ответ только после завершения приложения.
 - **Создание движка**: `create_app(database_url: str | None = None, pool_size: int | None =
   None)` создаёт движок и sessionmaker сразу (не в lifespan) и кладёт их в `app.state`;
   `get_session` берёт sessionmaker из `request.app.state`. Без аргументов значения берутся из
@@ -159,7 +162,7 @@
 ## R10. Конфигурация
 
 - **Decision**: модуль `app/config.py` читает `os.environ`: `DATABASE_URL`,
-  `DB_POOL_SIZE` (по умолчанию 10); `LOG_LEVEL` добавляется вместе с логированием (T058 в tasks.md).
+  `DB_POOL_SIZE` (по умолчанию 10); `LOG_LEVEL` добавляется вместе с логированием (T059 в tasks.md).
   `SEED_DEMO_DATA` в Python не читается — его проверяет `entrypoint.sh`. Без
   pydantic-settings.
 - **Rationale**: две-три переменные не оправдывают зависимость; переменные появляются вместе
@@ -269,9 +272,16 @@
 - **Шаг Tests**: `poetry run pytest -n 4 --maxfail=1 --cov-fail-under=0` — остановка на
   первом упавшем тесте; порог покрытия в этом шаге отключён, потому что при досрочной
   остановке покрытие заведомо неполное и ошибка порога только маскирует настоящую причину.
+- **Шаг Coverage summary** (`if: always()`, между Tests и Coverage gate):
+  `poetry run coverage report --format=markdown >> $GITHUB_STEP_SUMMARY` — таблица покрытия
+  видна в сводке запуска и при упавших тестах.
 - **Шаг Coverage gate** (сразу после Tests, тот же job): `poetry run coverage report
   --fail-under=90` по данным этого прогона (pytest-cov объединяет данные воркеров). Выполняется
   только если тесты прошли — порог конституции IV в CI проверяется на каждом push.
+- **Concurrency**: `concurrency: {group: ci-${{ github.workflow }}-${{ github.ref }},
+  cancel-in-progress: true}` — новый push в ту же ветку отменяет устаревший запуск.
+- **Кеш**: Poetry ставится `pipx install poetry`, затем `actions/setup-python` с
+  `cache: poetry` кеширует зависимости по `poetry.lock`.
 - **Rationale**: быстрый отказ на дешёвых проверках; одинаковая БД в CI и локально.
 - **Alternatives**: service container `postgres:16` — вторая, расходящаяся конфигурация БД;
   один job со всеми шагами — нет видимой цепочки и параллелизма раннеров.

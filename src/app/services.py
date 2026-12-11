@@ -4,6 +4,7 @@ Every data change is a single SQL statement computed by PostgreSQL (constitution
 reading a value into Python, changing it and writing it back.
 """
 
+import logging
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
@@ -25,6 +26,11 @@ from app.domain import (
     decide_complete,
 )
 from app.models import Generation, LedgerEntry, Payment, User
+
+# Business events (NFR-003): one record each, named by the message, with the entity ids in
+# `extra`; request_id is added to every record by app.log. Rejections are logged at the
+# level of their HTTP mapping in app.errors (402 info, 409 warning).
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -58,11 +64,13 @@ async def topup(
             PaymentDetails(existing.user_id, existing.amount), PaymentDetails(user_id, amount)
         )
         if replay is PaymentReplay.CONFLICT:
+            logger.warning("topup.conflict", extra={"user_id": user_id, "payment_id": payment_id})
             # Raising rolls the request transaction back, including a just-created user.
             raise PaymentConflict("payment_id was already used with a different user_id or amount")
         balance = (
             await session.execute(select(User.balance).where(User.id == user_id))
         ).scalar_one()
+        logger.info("topup.duplicate", extra={"user_id": user_id, "payment_id": payment_id})
         return TopupResult(credited=False, balance=balance)
     balance = (
         await session.execute(
@@ -76,6 +84,10 @@ async def topup(
         insert(LedgerEntry).values(
             user_id=user_id, type="topup", amount=amount, payment_id=payment_id
         )
+    )
+    logger.info(
+        "topup.credited",
+        extra={"user_id": user_id, "payment_id": payment_id, "amount": amount, "balance": balance},
     )
     return TopupResult(credited=True, balance=balance)
 
@@ -103,6 +115,7 @@ async def start_generation(
         )
     ).scalar_one_or_none()
     if balance is None:
+        logger.info("generation.insufficient_credits", extra={"user_id": user_id, "required": cost})
         raise InsufficientCredits("not enough credits to start a generation")
     generation = (
         await session.execute(
@@ -113,6 +126,15 @@ async def start_generation(
         insert(LedgerEntry).values(
             user_id=user_id, type="charge", amount=-cost, generation_id=generation.id
         )
+    )
+    logger.info(
+        "generation.charged",
+        extra={
+            "user_id": user_id,
+            "generation_id": generation.id,
+            "amount": cost,
+            "balance": balance,
+        },
     )
     return GenerationResult(
         id=generation.id, user_id=user_id, status=generation.status, balance=balance
@@ -153,16 +175,36 @@ async def complete_generation(
             raise GenerationNotFound("no generation with this id")
         decision = decide_complete(current.status, ok)
         if decision is CompleteDecision.CONFLICT:
+            logger.warning(
+                "generation.complete_conflict",
+                extra={"generation_id": generation_id, "status": current.status, "ok": ok},
+            )
             raise GenerationConflict(f"generation is already {current.status}")
         if decision is CompleteDecision.APPLY:
             # Still pending although the conditional UPDATE matched nothing: the data or
             # the locking is broken. Fail loudly instead of answering 200.
             raise RuntimeError(f"generation {generation_id} is pending but was not updated")
+        logger.info(
+            "generation.complete_noop",
+            extra={"generation_id": generation_id, "status": current.status},
+        )
         return CompleteResult(id=generation_id, user_id=current.user_id, status=current.status)
+    logger.info(
+        f"generation.{new_status}", extra={"user_id": user_id, "generation_id": generation_id}
+    )
     if not ok:
-        # scalar_one: every generation has a charge, so a refund that credits nobody is a
-        # bug and must fail the transaction rather than pass silently.
-        (await session.execute(_refund_statement(generation_id))).scalar_one()
+        # one(): every generation has a charge, so a refund that credits nobody is a bug and
+        # must fail the transaction rather than pass silently.
+        refund = (await session.execute(_refund_statement(generation_id))).one()
+        logger.info(
+            "credits.refunded",
+            extra={
+                "user_id": user_id,
+                "generation_id": generation_id,
+                "amount": refund.amount,
+                "balance": refund.balance,
+            },
+        )
     return CompleteResult(id=generation_id, user_id=user_id, status=new_status)
 
 
@@ -197,7 +239,7 @@ def _refund_statement(generation_id: uuid.UUID) -> Update:
         update(User)
         .where(User.id == refund.c.user_id)
         .values(balance=User.balance + refund.c.amount)
-        .returning(User.balance)
+        .returning(User.balance, refund.c.amount)
         # No ORM objects are loaded, so there is nothing to synchronize; with the default
         # strategy the ORM drops RETURNING on an UPDATE ... FROM a CTE.
         .execution_options(synchronize_session=False)

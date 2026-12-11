@@ -165,7 +165,7 @@ README → Polish.
   Commit: `test: compare_payment detects duplicate and conflicting payment replays`
 - [X] T015 [US1] Реализовать `compare_payment` в src/app/domain.py.
   Commit: `feat: compare_payment for payment_id replays`
-- [ ] T016 [P] [US1] Юнит-тесты схемы `TopupRequest` в tests/unit/test_schemas.py: 422-кейсы
+- [X] T016 [P] [US1] Юнит-тесты схемы `TopupRequest` в tests/unit/test_schemas.py: 422-кейсы
   — `amount` 0, отрицательный, дробный (`10.5` и `10.0`), строка `"10"`, `true`,
   > 1_000_000_000; пустые/слишком длинные/отсутствующие `user_id` и `payment_id`
   (contracts/http-api.md → POST /topup, research.md R8).

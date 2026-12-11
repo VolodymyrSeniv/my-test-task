@@ -279,9 +279,15 @@
     `db-test` (postgres:16, tmpfs, порт 5433, healthcheck) и `tests` (target `test`,
     `TEST_DATABASE_URL` на `db-test`, `depends_on: db-test: service_healthy`) — последние два
     в профиле `test`, чтобы `docker compose up` их не поднимал.
-- **Проверить при реализации**: что `docker compose run --rm tests` активирует профиль
-  `test` и для зависимости `db-test` (по документации Compose явно указанный сервис включает
-  свои профили; если нет — README даёт `docker compose --profile test run --rm tests`).
+- **Проверено при реализации (T055, Compose v5.5.0)**: `docker compose run --rm tests`
+  активирует профиль `test` и для зависимости `db-test` — поднимает её и ждёт healthcheck;
+  `docker compose --profile test run --rm tests` работает так же. `docker compose down -v`
+  без `--profile test` не останавливает `db-test`; полный сброс —
+  `docker compose --profile test down -v`.
+- **Пакет `app` в образе**: в `builder` после `COPY src` выполняется
+  `poetry install --only-root` — Poetry ставит пакет в `.venv` в editable-режиме (`.pth` на
+  `/app/src`); `src/` во всех стадиях лежит по тому же пути, поэтому `uvicorn` и `alembic`
+  находят `app` без `PYTHONPATH`.
 
 ## R15. Параллельные тесты (pytest-xdist)
 

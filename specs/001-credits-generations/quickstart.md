@@ -86,5 +86,8 @@ TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5433/credits_
 ## 6. Сброс
 
 ```bash
-docker compose down -v
+docker compose --profile test down -v
 ```
+
+Без `--profile test` команда не трогает `db-test` и `tests`: остановит `app`/`db`, а
+`db-test` останется запущенным (проверено в T055).

@@ -389,13 +389,13 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 **Independent Test**: пополнение +100, генерация, `ok: false` → баланс 100 и три операции
 (refund, charge, topup) в этом порядке.
 
-- [ ] T049 [US4] Интеграционные тесты в tests/integration/test_balance.py: сценарий
+- [X] T049 [US4] Интеграционные тесты в tests/integration/test_balance.py: сценарий
   topup → charge → refund → баланс 100, три операции новые сверху с `id`, `type`, `amount`
   со знаком, `payment_id`/`generation_id`, `created_at`; неизвестный `user_id` → 0 и `[]`,
   в БД не появилось ни одной строки; без `user_id` → 422 (contracts/http-api.md →
   GET /balance).
   Commit: `test: balance returns current balance and operation history`
-- [ ] T050 [US4] Реализовать `BalanceResponse`/`Operation` в src/app/schemas.py (`type` —
+- [X] T050 [US4] Реализовать `BalanceResponse`/`Operation` в src/app/schemas.py (`type` —
   data-model.md `ledger.type`, `amount` — data-model.md `ledger.amount`, `id` —
   data-model.md `ledger.id`), `get_balance(session, user_id)` в src/app/services.py одним
   `SELECT u.balance, l.* FROM users u LEFT JOIN ledger l … ORDER BY l.id DESC` (research.md

@@ -12,7 +12,6 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain import (
-    GENERATION_COST,
     InsufficientCredits,
     PaymentConflict,
     PaymentDetails,
@@ -83,15 +82,17 @@ class GenerationResult:
     balance: int
 
 
-async def start_generation(session: AsyncSession, user_id: uuid.UUID) -> GenerationResult:
+async def start_generation(
+    session: AsyncSession, user_id: uuid.UUID, cost: int
+) -> GenerationResult:
     # One conditional UPDATE both checks and charges: concurrent requests queue on the row
     # lock and each re-checks `balance >= cost` after the previous one commits
     # (research.md R5). No row means not enough credits or no such user; nothing is written.
     balance = (
         await session.execute(
             update(User)
-            .where(User.id == user_id, User.balance >= GENERATION_COST)
-            .values(balance=User.balance - GENERATION_COST)
+            .where(User.id == user_id, User.balance >= cost)
+            .values(balance=User.balance - cost)
             .returning(User.balance)
         )
     ).scalar_one_or_none()
@@ -104,7 +105,7 @@ async def start_generation(session: AsyncSession, user_id: uuid.UUID) -> Generat
     ).one()
     await session.execute(
         insert(LedgerEntry).values(
-            user_id=user_id, type="charge", amount=-GENERATION_COST, generation_id=generation.id
+            user_id=user_id, type="charge", amount=-cost, generation_id=generation.id
         )
     )
     return GenerationResult(

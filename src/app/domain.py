@@ -4,8 +4,6 @@ import uuid
 from dataclasses import dataclass
 from enum import StrEnum
 
-GENERATION_COST = 10
-
 
 class DomainError(Exception):
     """An expected business failure; mapped to a 4xx response."""

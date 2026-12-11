@@ -1,4 +1,5 @@
 import asyncio
+import uuid
 from typing import Any
 
 import httpx
@@ -11,6 +12,9 @@ from app.main import create_app
 
 pytestmark = pytest.mark.integration
 
+ALICE = uuid.UUID("a11ce000-0000-4000-8000-000000000001")
+BOB = uuid.UUID("b0b00000-0000-4000-8000-000000000002")
+
 
 async def _rows(engine: AsyncEngine, sql: str) -> list[tuple[Any, ...]]:
     """Read through the test's own engine: a separate connection from the app's."""
@@ -22,12 +26,12 @@ async def test_topup_credits_balance_and_records_ledger_entry(
     client: httpx.AsyncClient, engine: AsyncEngine
 ) -> None:
     response = await client.post(
-        "/topup", json={"user_id": "alice", "payment_id": "pay-1", "amount": 100}
+        "/topup", json={"user_id": str(ALICE), "payment_id": "pay-1", "amount": 100}
     )
 
     assert response.status_code == 200
     assert response.json() == {
-        "user_id": "alice",
+        "user_id": str(ALICE),
         "payment_id": "pay-1",
         "credited": True,
         "balance": 100,
@@ -35,21 +39,21 @@ async def test_topup_credits_balance_and_records_ledger_entry(
     # Read from another connection. Not proof that the commit precedes the response:
     # httpx.ASGITransport returns only after the app has fully finished. See
     # test_failed_commit_never_returns_200 for that.
-    assert await _rows(engine, "SELECT id, balance FROM users") == [("alice", 100)]
+    assert await _rows(engine, "SELECT id, balance FROM users") == [(ALICE, 100)]
     assert await _rows(engine, "SELECT payment_id, user_id, amount FROM payments") == [
-        ("pay-1", "alice", 100)
+        ("pay-1", ALICE, 100)
     ]
     assert await _rows(
         engine, "SELECT user_id, type, amount, payment_id, generation_id FROM ledger"
-    ) == [("alice", "topup", 100, "pay-1", None)]
+    ) == [(ALICE, "topup", 100, "pay-1", None)]
 
 
 async def test_topups_with_different_payments_add_up(
     client: httpx.AsyncClient, engine: AsyncEngine
 ) -> None:
-    await client.post("/topup", json={"user_id": "alice", "payment_id": "pay-1", "amount": 100})
+    await client.post("/topup", json={"user_id": str(ALICE), "payment_id": "pay-1", "amount": 100})
     response = await client.post(
-        "/topup", json={"user_id": "alice", "payment_id": "pay-2", "amount": 50}
+        "/topup", json={"user_id": str(ALICE), "payment_id": "pay-2", "amount": 50}
     )
 
     assert response.status_code == 200
@@ -60,9 +64,10 @@ async def test_topups_with_different_payments_add_up(
 @pytest.mark.parametrize(
     "body",
     [
-        pytest.param({"user_id": "alice", "payment_id": "pay-1", "amount": 0}, id="zero"),
-        pytest.param({"user_id": "alice", "payment_id": "pay-1", "amount": 1.5}, id="fraction"),
-        pytest.param({"user_id": "alice", "payment_id": "pay-1"}, id="missing-amount"),
+        pytest.param({"user_id": str(ALICE), "payment_id": "pay-1", "amount": 0}, id="zero"),
+        pytest.param({"user_id": str(ALICE), "payment_id": "pay-1", "amount": 1.5}, id="fraction"),
+        pytest.param({"user_id": str(ALICE), "payment_id": "pay-1"}, id="missing-amount"),
+        pytest.param({"user_id": "alice", "payment_id": "pay-1", "amount": 10}, id="user-not-uuid"),
     ],
 )
 async def test_invalid_topup_returns_422_and_changes_nothing(
@@ -78,14 +83,14 @@ async def test_invalid_topup_returns_422_and_changes_nothing(
 async def test_replayed_topup_does_not_credit_again(
     client: httpx.AsyncClient, engine: AsyncEngine
 ) -> None:
-    body = {"user_id": "alice", "payment_id": "pay-1", "amount": 100}
+    body = {"user_id": str(ALICE), "payment_id": "pay-1", "amount": 100}
     await client.post("/topup", json=body)
 
     response = await client.post("/topup", json=body)
 
     assert response.status_code == 200
     assert response.json() == {
-        "user_id": "alice",
+        "user_id": str(ALICE),
         "payment_id": "pay-1",
         "credited": False,
         "balance": 100,
@@ -97,7 +102,7 @@ async def test_replayed_topup_does_not_credit_again(
 async def test_concurrent_identical_topups_credit_exactly_once(
     client: httpx.AsyncClient, engine: AsyncEngine
 ) -> None:
-    body = {"user_id": "alice", "payment_id": "pay-1", "amount": 100}
+    body = {"user_id": str(ALICE), "payment_id": "pay-1", "amount": 100}
 
     responses = await asyncio.gather(*(client.post("/topup", json=body) for _ in range(20)))
 
@@ -112,14 +117,16 @@ async def test_concurrent_identical_topups_credit_exactly_once(
 @pytest.mark.parametrize(
     "replay",
     [
-        pytest.param({"user_id": "bob", "payment_id": "pay-1", "amount": 100}, id="other-user"),
-        pytest.param({"user_id": "alice", "payment_id": "pay-1", "amount": 50}, id="other-amount"),
+        pytest.param({"user_id": str(BOB), "payment_id": "pay-1", "amount": 100}, id="other-user"),
+        pytest.param(
+            {"user_id": str(ALICE), "payment_id": "pay-1", "amount": 50}, id="other-amount"
+        ),
     ],
 )
 async def test_payment_id_reused_with_different_data_returns_409(
     client: httpx.AsyncClient, engine: AsyncEngine, replay: dict[str, Any]
 ) -> None:
-    await client.post("/topup", json={"user_id": "alice", "payment_id": "pay-1", "amount": 100})
+    await client.post("/topup", json={"user_id": str(ALICE), "payment_id": "pay-1", "amount": 100})
 
     response = await client.post("/topup", json=replay)
 
@@ -127,9 +134,9 @@ async def test_payment_id_reused_with_different_data_returns_409(
     assert response.json()["code"] == "payment_conflict"
     assert isinstance(response.json()["detail"], str)
     # Nothing changed, and the new user_id "bob" was not created (FR-005).
-    assert await _rows(engine, "SELECT id, balance FROM users") == [("alice", 100)]
+    assert await _rows(engine, "SELECT id, balance FROM users") == [(ALICE, 100)]
     assert await _rows(engine, "SELECT payment_id, user_id, amount FROM payments") == [
-        ("pay-1", "alice", 100)
+        ("pay-1", ALICE, 100)
     ]
     assert await _rows(engine, "SELECT count(*) FROM ledger") == [(1,)]
 
@@ -153,7 +160,7 @@ async def test_failed_commit_never_returns_200(
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.post(
-            "/topup", json={"user_id": "alice", "payment_id": "pay-1", "amount": 100}
+            "/topup", json={"user_id": str(ALICE), "payment_id": "pay-1", "amount": 100}
         )
     await app.state.engine.dispose()
 

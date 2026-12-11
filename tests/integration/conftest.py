@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import text
+from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
@@ -44,6 +44,13 @@ def database_url() -> str:
             "TEST_DATABASE_URL is not set. Integration tests need a real PostgreSQL: "
             "`docker compose --profile test up -d db-test` and "
             "TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5433/credits_test",
+            pytrace=False,
+        )
+    database = make_url(url).database or ""
+    if not database.endswith("_test"):
+        pytest.fail(
+            f"Refusing to use database {database!r} from TEST_DATABASE_URL: integration tests "
+            "drop and recreate its schema, so its name must end with '_test'.",
             pytrace=False,
         )
     return url

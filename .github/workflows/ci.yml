@@ -19,7 +19,8 @@ env:
   PYTHON_VERSION: "3.13"
   POETRY_VERSION: "2.5.1"
 
-# Fail fast: each job starts only if the previous one passed (lint -> typecheck -> test).
+# Fail fast: each job starts only if the previous one passed
+# (lint -> typecheck -> test -> docker).
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -78,3 +79,14 @@ jobs:
         run: poetry run coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
       - name: Coverage gate
         run: poetry run coverage report --fail-under=90
+
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Both images build from a clean checkout, with no .env (constitution XIV).
+      - name: Build runtime image
+        run: docker build --build-arg POETRY_VERSION="${POETRY_VERSION}" --target runtime .
+      - name: Build test image
+        run: docker build --build-arg POETRY_VERSION="${POETRY_VERSION}" --target test .

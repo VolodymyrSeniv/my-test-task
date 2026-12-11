@@ -16,6 +16,8 @@
 
 - Каждый коммит ОБЯЗАН быть зелёным: `poetry run pytest`, `poetry run ruff check`,
   `poetry run ruff format --check` и `poetry run mypy` проходят.
+- Пока в репозитории нет ни одного теста, `pytest` с кодом выхода 5 («no tests collected»)
+  считается прохождением. С появлением первого теста код 5 — провал.
 - ruff (`ruff check --fix`, `ruff format`) и mypy запускаются автоматически pre-commit
   хуками (`.pre-commit-config.yaml`, локальные хуки через `poetry run`); хуки устанавливаются
   командой `poetry run pre-commit install`.
@@ -191,4 +193,4 @@ PostgreSQL, поэтому такие тесты дают ложную увер�
   принцип или раздел либо существенное расширение; PATCH — уточнения формулировок.
 - Каждое ревью проверяет соответствие принципам I–XII.
 
-**Version**: 1.2.1 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-11
+**Version**: 1.2.2 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-11

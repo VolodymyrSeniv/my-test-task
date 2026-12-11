@@ -1,0 +1,26 @@
+"""Application configuration: the only place it is defined (constitution XIV, research.md R10).
+
+Create one Settings at process start (create_app, migrations/env.py, the seed) and pass it
+on; nothing else reads the environment.
+"""
+
+from typing import Annotated, Literal
+
+from pydantic import PositiveInt, PostgresDsn, UrlConstraints
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# The app uses an async engine, so only the asyncpg driver works.
+AsyncpgDsn = Annotated[PostgresDsn, UrlConstraints(allowed_schemes=["postgresql+asyncpg"])]
+
+
+class Settings(BaseSettings):
+    # Priority: constructor arguments, then environment variables, then .env.
+    # extra="forbid" rejects unknown .env keys and arguments; unrelated environment
+    # variables (PATH, TEST_DATABASE_URL) are not read at all.
+    model_config = SettingsConfigDict(env_file=".env", extra="forbid")
+
+    database_url: AsyncpgDsn
+    db_pool_size: PositiveInt = 10
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    generation_cost: PositiveInt = 10
+    max_topup_amount: PositiveInt = 1_000_000_000

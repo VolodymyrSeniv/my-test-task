@@ -249,7 +249,10 @@ async def test_request_that_ends_without_a_response_is_logged_not_crashed(
 ) -> None:
     """No http.response.start: nothing to add the header to, but the request is still logged
     once, as a warning with no status, and the middleware raises nothing."""
-    await client.get("/test/silent/", headers={"X-Request-ID": "req-silent"})
+    # httpx's ASGITransport asserts that a response was sent; a real server would just close
+    # the connection. The point here is the server side: no exception, one record.
+    with pytest.raises(AssertionError):
+        await client.get("/test/silent/", headers={"X-Request-ID": "req-silent"})
 
     record = _finished(caplog)
     assert record.levelno == logging.WARNING

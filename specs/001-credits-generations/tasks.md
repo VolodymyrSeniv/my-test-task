@@ -145,7 +145,7 @@ README → Polish.
   `_test`, иначе `pytest.fail` с понятным сообщением (защита от случайного стирания
   настоящей базы). Проверка вручную: URL на `credits` → падение без изменений в БД.
   Commit: `test: refuse to reset a database whose name does not end with _test`
-- [ ] T012 [US1] Интеграционный тест в tests/integration/test_models.py:
+- [X] T012 [US1] Интеграционный тест в tests/integration/test_models.py:
   `alembic.autogenerate.compare_metadata(MigrationContext.configure(conn), Base.metadata)`
   после миграций возвращает пустой список (research.md R2).
   Commit: `test: ORM metadata matches the migrated schema`

@@ -320,32 +320,32 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 **Independent Test**: создать задачу, дважды `ok: false` — баланс восстановлен на 10 один
 раз; затем `ok: true` — 409.
 
-- [ ] T035 [P] [US3] Юнит-тесты `decide_complete(status, ok)` в tests/unit/test_domain.py —
+- [X] T035 [P] [US3] Юнит-тесты `decide_complete(status, ok)` в tests/unit/test_domain.py —
   все шесть клеток таблицы из data-model.md → «Переходы статуса».
   Commit: `test: decide_complete covers all status and result combinations`
-- [ ] T036 [US3] Реализовать `decide_complete` в src/app/domain.py (apply/noop/conflict).
+- [X] T036 [US3] Реализовать `decide_complete` в src/app/domain.py (apply/noop/conflict).
   Commit: `feat: decide_complete for generation results`
-- [ ] T037 [P] [US3] Юнит-тесты `CompleteRequest` в tests/unit/test_schemas.py: `ok`
+- [X] T037 [P] [US3] Юнит-тесты `CompleteRequest` в tests/unit/test_schemas.py: `ok`
   отсутствует, `"true"`, `1`, `null` → ошибка валидации; `true`/`false` → валидно.
   Commit: `test: complete request validation`
-- [ ] T038 [US3] Реализовать `CompleteRequest` (`ok: StrictBool`) и `CompleteResponse` в
+- [X] T038 [US3] Реализовать `CompleteRequest` (`ok: StrictBool`) и `CompleteResponse` в
   src/app/schemas.py: `id` — data-model.md `generations.id`, `status` — data-model.md
   `generations.status`.
   Commit: `feat: complete request and response schemas`
-- [ ] T039 [US3] Интеграционный тест в tests/integration/test_complete.py: `pending` +
+- [X] T039 [US3] Интеграционный тест в tests/integration/test_complete.py: `pending` +
   `ok: true` → 200 `done`, баланс без изменений; невалидный UUID в пути → 422.
   Commit: `test: complete with ok true marks generation done`
-- [ ] T040 [US3] Реализовать `complete_generation` в src/app/services.py — `UPDATE
+- [X] T040 [US3] Реализовать `complete_generation` в src/app/services.py — `UPDATE
   generations SET status = :new, updated_at = now() WHERE id = :id AND status = 'pending'
   RETURNING user_id` (research.md R6) — и `POST /generations/{id}/complete` с `id: UUID` в
   src/app/api.py.
   Commit: `feat: complete generation with ok true`
-- [ ] T041 [US3] Интеграционный тест: `pending` + `ok: false` → 200 `failed`, баланс +10,
+- [X] T041 [US3] Интеграционный тест: `pending` + `ok: false` → 200 `failed`, баланс +10,
   запись `ledger` `refund` +10 со ссылкой на задачу. Плюс тест (бывшая T077): задача запущена
   приложением с `generation_cost=10`, `complete` с `ok: false` приходит в приложение с
   `generation_cost=25` → возврат ровно +10 (сумма списания), инвариант баланса соблюдён.
   Commit: `test: complete with ok false fails generation and refunds credits`
-- [ ] T042 [US3] Реализовать возврат в src/app/services.py: при `ok=false` и вернувшейся
+- [X] T042 [US3] Реализовать возврат в src/app/services.py: при `ok=false` и вернувшейся
   строке — сумма возврата = `-amount` записи `charge` этой генерации в `ledger`, а не
   `Settings.generation_cost` (бывшая T077). Одним SQL-оператором, без чтения суммы в Python
   (конституция XI): CTE `refund AS (INSERT INTO ledger (user_id, type, amount, generation_id)
@@ -353,25 +353,30 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   type = 'charge' RETURNING user_id, amount)` + `UPDATE users SET balance = balance +
   refund.amount FROM refund WHERE users.id = refund.user_id RETURNING balance`.
   Commit: `feat: refund credits when generation fails`
-- [ ] T043 [US3] Интеграционные тесты повтора: повтор того же результата для `done` и
+- [X] T043 [US3] Интеграционные тесты повтора: повтор того же результата для `done` и
   `failed` → 200 без изменений; 20 одновременных `ok: false` → ровно один возврат (SC-003).
   Commit: `test: repeated complete with same result is a no-op`
-- [ ] T044 [US3] Реализовать ветку пустого результата в src/app/services.py: `SELECT
+- [X] T044 [US3] Реализовать ветку пустого результата в src/app/services.py: `SELECT
   status` → `decide_complete` → noop → ответ с текущим состоянием.
   Commit: `feat: treat repeated complete as no-op`
-- [ ] T045 [US3] Интеграционные тесты конфликта: `done` + `ok: false` и `failed` +
+- [X] T045 [US3] Интеграционные тесты конфликта: `done` + `ok: false` и `failed` +
   `ok: true` → 409 `generation_conflict` без изменений; одновременные `ok: true` и
   `ok: false` для `pending` → один 200, второй 409, возврат только если победил `ok: false`.
   Commit: `test: conflicting complete returns 409`
-- [ ] T046 [US3] Реализовать в src/app/services.py: `decide_complete` → conflict →
+- [X] T046 [US3] Реализовать в src/app/services.py: `decide_complete` → conflict →
   `GenerationConflict`.
   Commit: `feat: reject conflicting complete with 409`
-- [ ] T047 [US3] Интеграционный тест: `complete` для несуществующего UUID → 404
+- [X] T047 [US3] Интеграционный тест: `complete` для несуществующего UUID → 404
   `generation_not_found`.
   Commit: `test: complete for unknown generation returns 404`
-- [ ] T048 [US3] Реализовать в src/app/services.py: `SELECT` не нашёл задачу →
+- [X] T048 [US3] Реализовать в src/app/services.py: `SELECT` не нашёл задачу →
   `GenerationNotFound`.
   Commit: `feat: return 404 for unknown generation on complete`
+  *При реализации:* 404/409 у `complete` описаны в OpenAPI отдельной парой
+  `test: OpenAPI documents complete 404 and 409 responses` →
+  `fix: document complete 404 and 409 responses in OpenAPI`. `UPDATE users … FROM refund`
+  выполняется с `synchronize_session=False`: со стратегией ORM по умолчанию результат
+  приходит без строк `RETURNING`.
 
 **Checkpoint**: полный прогон зелёный, pre-commit проходит.
 

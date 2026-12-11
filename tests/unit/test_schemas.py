@@ -48,6 +48,9 @@ def test_valid_topup_is_accepted(body: dict[str, Any]) -> None:
         pytest.param(_with(payment_id=""), id="payment-id-empty"),
         pytest.param(_with(payment_id="p" * 129), id="payment-id-too-long"),
         pytest.param(_without("payment_id"), id="payment-id-missing"),
+        # PostgreSQL text cannot store NUL: it must be a 422, not a 500 from the INSERT.
+        pytest.param(_with(user_id="a\x00b"), id="user-id-nul"),
+        pytest.param(_with(payment_id="p\x00"), id="payment-id-nul"),
     ],
 )
 def test_invalid_topup_is_rejected(body: dict[str, Any]) -> None:

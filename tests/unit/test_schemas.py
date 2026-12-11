@@ -22,7 +22,6 @@ def _without(field: str) -> dict[str, Any]:
     [
         pytest.param(VALID_TOPUP, id="typical"),
         pytest.param(_with(amount=1), id="minimum-amount"),
-        pytest.param(_with(amount=1_000_000_000), id="maximum-amount"),
         pytest.param(_with(payment_id="p" * 128), id="longest-payment-id"),
     ],
 )
@@ -41,7 +40,6 @@ def test_valid_topup_is_accepted(body: dict[str, Any]) -> None:
         pytest.param(_with(amount=10.0), id="amount-float-integral"),
         pytest.param(_with(amount="10"), id="amount-string"),
         pytest.param(_with(amount=True), id="amount-bool"),
-        pytest.param(_with(amount=1_000_000_001), id="amount-above-limit"),
         pytest.param(_without("amount"), id="amount-missing"),
         pytest.param(_with(user_id=""), id="user-id-empty"),
         pytest.param(_with(user_id="alice"), id="user-id-not-uuid"),

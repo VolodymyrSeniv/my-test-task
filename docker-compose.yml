@@ -36,6 +36,18 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Healthy once uvicorn answers HTTP, i.e. after the entrypoint's migrations, so
+    # `docker compose up --wait` returns when the API is ready. The slim image has no curl;
+    # /openapi.json does not touch the database.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/openapi.json', timeout=2)"
+      interval: 2s
+      timeout: 3s
+      retries: 30
 
   db-test:
     image: postgres:16

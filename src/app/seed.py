@@ -8,6 +8,7 @@ import uuid
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app import services
 from app.log import configure_logging
@@ -50,7 +51,8 @@ async def run() -> None:
     """Entry point without asyncio.run, so tests can await it."""
     settings = Settings()  # first: bad configuration stops the seed before anything else
     with configure_logging(settings.log_level):
-        engine = create_async_engine(str(settings.database_url), pool_size=settings.db_pool_size)
+        # One-shot script with a single connection: no pool (DB_POOL_SIZE is the API's).
+        engine = create_async_engine(str(settings.database_url), poolclass=NullPool)
         try:
             sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
             # One transaction for the whole seed: committed on success, rolled back on error.

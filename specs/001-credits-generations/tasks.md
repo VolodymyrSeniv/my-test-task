@@ -174,7 +174,7 @@ README → Polish.
   (contracts/http-api.md → POST /topup, research.md R8).
   Commit: `test: topup request validation`
 - [X] T017 [US1] Реализовать `TopupRequest`/`TopupResponse` в src/app/schemas.py:
-  `user_id` — по data-model.md `users.id` (1–64), `payment_id` — data-model.md
+  `user_id` — по data-model.md `users.id` (1–64; позже заменено на UUID), `payment_id` — data-model.md
   `payments.payment_id` (1–128 на входе), `amount` — data-model.md `payments.amount`,
   сужено до `StrictInt` 1..1_000_000_000 (research.md R8).
   Commit: `feat: topup request and response schemas`

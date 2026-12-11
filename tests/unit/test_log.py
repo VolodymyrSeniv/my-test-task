@@ -1,14 +1,22 @@
 """Structured logging (constitution XII, research.md R9)."""
 
+import io
 import json
 import logging
 import sys
 import uuid
 from datetime import datetime
+from logging.handlers import QueueHandler
 from types import TracebackType
 from typing import Any
 
-from app.log import JsonFormatter
+import pytest
+
+from app.log import JsonFormatter, configure_logging, install_request_id_factory, request_id
+from app.main import create_app
+from tests.settings import make_settings
+
+URL = "postgresql+asyncpg://user:secret@localhost:5432/credits_test"
 
 ExcInfo = tuple[type[BaseException], BaseException, TracebackType]
 
@@ -73,3 +81,109 @@ def test_exception_goes_to_exc_and_message_stays_clean() -> None:
     assert data["level"] == "ERROR"
     assert data["exc"].startswith("Traceback (most recent call last)")
     assert "ValueError: boom" in data["exc"]
+
+
+# --- request_id context and the non-blocking pipeline (T058) ---------------------------
+
+
+def test_record_factory_adds_request_id_from_context() -> None:
+    install_request_id_factory()
+    factory = logging.getLogRecordFactory()
+
+    token = request_id.set("req-42")
+    try:
+        inside = factory("app.test", logging.INFO, __file__, 1, "x", None, None)
+    finally:
+        request_id.reset(token)
+    outside = factory("app.test", logging.INFO, __file__, 1, "x", None, None)
+
+    assert inside.request_id == "req-42"
+    assert outside.request_id is None
+
+
+def test_record_factory_is_installed_once() -> None:
+    install_request_id_factory()
+    factory = logging.getLogRecordFactory()
+
+    install_request_id_factory()
+
+    assert logging.getLogRecordFactory() is factory
+
+
+def _lines(stream: io.StringIO) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in stream.getvalue().splitlines()]
+
+
+def test_records_go_through_a_queue_to_one_json_line_each() -> None:
+    stream = io.StringIO()
+    root = logging.getLogger()
+
+    with configure_logging("INFO", stream=stream):
+        # The caller only enqueues: the root logger has a QueueHandler, no stream handler.
+        assert any(isinstance(h, QueueHandler) for h in root.handlers)
+        assert not any(type(h) is logging.StreamHandler for h in root.handlers)
+        token = request_id.set("req-7")
+        try:
+            logging.getLogger("app.test").info("topup.credited", extra={"amount": 5})
+            try:
+                raise ValueError("boom")
+            except ValueError:
+                logging.getLogger("app.test").exception("request.finished")
+        finally:
+            request_id.reset(token)
+
+    credited, failed = _lines(stream)
+    assert credited["message"] == "topup.credited"
+    assert credited["amount"] == 5
+    assert credited["request_id"] == "req-7"
+    assert failed["message"] == "request.finished"
+    assert failed["level"] == "ERROR"
+    assert failed["request_id"] == "req-7"
+    assert "ValueError: boom" in failed["exc"]
+
+
+def test_level_filters_records_and_setup_is_undone_on_exit() -> None:
+    stream = io.StringIO()
+    root = logging.getLogger()
+    handlers_before, level_before = list(root.handlers), root.level
+
+    with configure_logging("WARNING", stream=stream):
+        logging.getLogger("app.test").info("hidden")
+        logging.getLogger("app.test").warning("shown")
+
+    assert [line["message"] for line in _lines(stream)] == ["shown"]
+    assert root.handlers == handlers_before
+    assert root.level == level_before
+
+
+def test_uvicorn_logs_are_written_as_json_too() -> None:
+    stream = io.StringIO()
+    uvicorn_error = logging.getLogger("uvicorn.error")
+    # As uvicorn's own dictConfig leaves it: a plain-text handler and no propagation.
+    plain = logging.StreamHandler(io.StringIO())
+    uvicorn_error.addHandler(plain)
+    uvicorn_error.propagate = False
+    try:
+        with configure_logging("INFO", stream=stream):
+            uvicorn_error.info("Application startup complete.")
+
+        assert [line["logger"] for line in _lines(stream)] == ["uvicorn.error"]
+        assert uvicorn_error.handlers == [plain]
+        assert uvicorn_error.propagate is False
+    finally:
+        uvicorn_error.removeHandler(plain)
+        uvicorn_error.propagate = True
+
+
+async def test_app_lifespan_runs_logging_at_the_settings_level(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stream = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", stream)
+    app = create_app(make_settings(URL, db_pool_size=1, log_level="WARNING"))
+
+    async with app.router.lifespan_context(app):
+        logging.getLogger("app.test").info("hidden")
+        logging.getLogger("app.test").warning("shown")
+
+    assert [line["message"] for line in _lines(stream)] == ["shown"]

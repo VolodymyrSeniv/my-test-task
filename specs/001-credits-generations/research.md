@@ -166,8 +166,10 @@
   `payment_id` (`demo-alice-1`, `demo-bob-1`, `demo-carol-1`); задачи `carol` создаются,
   только если `topup` вернул `credited=True`: три генерации, вторая → `ok=true`,
   третья → `ok=false` (возврат), первая остаётся `pending`. Итог: alice 100, bob 10,
-  carol 45 − 30 + 10 = 25. `main()` — конфиг логов, движок, `asyncio.run`; запускается
-  `entrypoint.sh` только при `SEED_DEMO_DATA=true`.
+  carol 45 − 30 + 10 = 25. `async def run()` — конфиг логов, движок, `session.begin()`,
+  `seed`; `main()` только вызывает `asyncio.run(run())` (так `run()` тестируется без
+  `asyncio.run`). `python -m app.seed` запускает `entrypoint.sh` только при
+  `SEED_DEMO_DATA=true`.
 - **Rationale**: FR-021…FR-026; advisory lock сериализует экземпляры, проигравший видит
   `credited=False` и ничего не делает.
 

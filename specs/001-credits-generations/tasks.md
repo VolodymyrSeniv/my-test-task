@@ -615,8 +615,14 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   возвратом.
 - [X] T078 Ветка `ci/bump-actions`: обновить мажорные версии `actions/checkout` и
   `actions/setup-python` в .github/workflows/ci.yml до актуальных на момент выполнения
-  (проверить по релизам). *Детали поручения в этой сессии не получены — уточнить.*
+  (проверить по релизам).
   Commit: `ci: bump GitHub Actions to current major versions`
+  *Сделано:* `actions/checkout` v4→v7 (последний релиз v7.0.1), `actions/setup-python`
+  v5→v7 (последний релиз v7.1.0). Причина — предупреждение CI «Node.js 20 is deprecated»
+  для `actions/checkout@v4` и `actions/setup-python@v5`. Проверено по релизам (единственное
+  ломающее изменение — Node 24, нужен runner ≥ 2.327.1, у `ubuntu-latest` есть) и по
+  запуску CI PR #6: предупреждения о Node.js 20 нет, кэш Poetry сохраняется в `lint` и
+  восстанавливается в `typecheck` и `test`.
 
 ---
 

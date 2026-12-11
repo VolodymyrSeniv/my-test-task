@@ -1,9 +1,17 @@
+import json
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
-from app.schemas import CompleteRequest, GenerationRequest, TopupRequest
+from app.schemas import (
+    CompleteRequest,
+    CompleteResponse,
+    GenerationRequest,
+    GenerationResponse,
+    Operation,
+    TopupRequest,
+)
 
 USER_ID = "a11ce000-0000-4000-8000-000000000001"
 VALID_TOPUP: dict[str, Any] = {"user_id": USER_ID, "payment_id": "pay-1", "amount": 100}
@@ -96,3 +104,29 @@ def test_valid_complete_request_is_accepted(ok: bool) -> None:
 def test_invalid_complete_request_is_rejected(body: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         CompleteRequest.model_validate(body)
+
+
+def test_status_and_operation_type_serialize_as_plain_strings() -> None:
+    """The JSON contract: status and type are the bare strings, whatever Python type holds
+    them (contracts/http-api.md)."""
+    generation_id = "3268bed8-fdc8-4e22-aa25-ae831cecb33b"
+    generation = GenerationResponse(
+        id=generation_id, user_id=USER_ID, status="pending", balance=15
+    ).model_dump_json()
+    completed = CompleteResponse(
+        id=generation_id, user_id=USER_ID, status="failed"
+    ).model_dump_json()
+    operation = Operation(
+        id=1,
+        type="refund",
+        amount=10,
+        payment_id=None,
+        generation_id=generation_id,
+        created_at="2026-12-11T18:48:15Z",
+    ).model_dump_json()
+
+    assert json.loads(generation)["status"] == "pending"
+    assert json.loads(completed)["status"] == "failed"
+    assert json.loads(operation)["type"] == "refund"
+    assert '"status":"pending"' in generation
+    assert '"type":"refund"' in operation

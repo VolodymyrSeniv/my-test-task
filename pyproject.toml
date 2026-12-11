@@ -62,5 +62,9 @@ asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
 addopts = "--cov=app --cov-branch --cov-fail-under=90 --cov-report=term-missing"
 
+[tool.coverage.run]
+# SQLAlchemy async runs code in greenlets; without this, lines after awaits are not traced.
+concurrency = ["greenlet", "thread"]
+
 [tool.coverage.report]
 exclude_also = ['if __name__ == .__main__.:']

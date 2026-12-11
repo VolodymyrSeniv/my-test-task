@@ -239,9 +239,11 @@ async def test_empty_request_id_header_is_replaced_by_a_generated_one(
 
 
 async def _balance_with_header(client: httpx.AsyncClient, value: str | bytes) -> httpx.Response:
-    return await client.get(
-        "/balance", params={"user_id": str(ALICE)}, headers={"X-Request-ID": value}
+    # Raw bytes reach the server as they are; a str must be ASCII for httpx.
+    headers: dict[str, str] | dict[bytes, bytes] = (
+        {b"X-Request-ID": value} if isinstance(value, bytes) else {"X-Request-ID": value}
     )
+    return await client.get("/balance", params={"user_id": str(ALICE)}, headers=headers)
 
 
 async def test_request_that_ends_without_a_response_is_logged_not_crashed(

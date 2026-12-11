@@ -114,7 +114,9 @@ README → Polish.
   типом/знаком/ссылкой, второй `refund`/`charge` на ту же генерацию и второй `topup` на тот же
   платёж (data-model.md).
   Commit: `test: schema constraints for users, payments, generations and ledger`
-- [ ] T010 Реализовать схему: src/app/config.py (`DATABASE_URL`, `DB_POOL_SIZE`
+- [X] T010 Реализовать схему. *При реализации:* src/app/config.py и src/app/tables.py перенесены
+  в T016 — в этой фазе их никто не использует (принцип III), а непокрытый модуль уронил бы
+  порог; migrations/env.py читает `DATABASE_URL` напрямую. Исходно: src/app/config.py (`DATABASE_URL`, `DB_POOL_SIZE`
   из `os.environ`; без `SEED_DEMO_DATA` и `LOG_LEVEL`, research.md R10); src/app/tables.py (Core
   `Table`); alembic.ini; migrations/env.py (async, `pg_advisory_xact_lock` до миграций,
   research.md R11); migrations/versions/0001_initial.py. Колонки и ограничения — по
@@ -162,7 +164,9 @@ README → Polish.
   невалидное тело → 422 без изменений в БД; сразу после ответа данные видны из отдельного
   соединения (ответ после коммита, research.md R3).
   Commit: `test: topup credits balance and records ledger entry`
-- [ ] T016 [US1] Реализовать: src/app/db.py (фабрика движка и sessionmaker, зависимость
+- [ ] T016 [US1] Реализовать: src/app/config.py (`DATABASE_URL`, `DB_POOL_SIZE` из `os.environ`,
+  research.md R10); src/app/tables.py (Core `Table` по data-model.md, те же колонки, что в
+  migrations/versions/0001_initial.py); src/app/db.py (фабрика движка и sessionmaker, зависимость
   `get_session` — sessionmaker из `request.app.state`, `session.begin()` на запрос, выход до
   отправки ответа; при
   необходимости `Depends(..., scope="function")`, research.md R3); src/app/services.py

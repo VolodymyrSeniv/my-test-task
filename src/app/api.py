@@ -3,6 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.exceptions import RequestValidationError
 
 from app import services
 from app.db import Session
@@ -27,8 +28,32 @@ def get_settings(request: Request) -> Settings:
 AppSettings = Annotated[Settings, Depends(get_settings)]
 
 
+def limited_topup(body: TopupRequest, settings: AppSettings) -> TopupRequest:
+    """Reject an amount above Settings.max_topup_amount with FastAPI's standard 422.
+
+    The schema is defined once at import and cannot know the settings, so the bound is
+    checked here, before the request transaction starts.
+    """
+    limit = settings.max_topup_amount
+    if body.amount > limit:
+        raise RequestValidationError(
+            [
+                {
+                    "type": "less_than_equal",
+                    "loc": ("body", "amount"),
+                    "msg": f"Input should be less than or equal to {limit}",
+                    "input": body.amount,
+                    "ctx": {"le": limit},
+                }
+            ]
+        )
+    return body
+
+
 @router.post("/topup", responses={409: {"model": ErrorResponse}})
-async def post_topup(body: TopupRequest, session: Session) -> TopupResponse:
+async def post_topup(
+    body: Annotated[TopupRequest, Depends(limited_topup)], session: Session
+) -> TopupResponse:
     result = await services.topup(session, body.user_id, body.payment_id, body.amount)
     return TopupResponse(
         user_id=body.user_id,

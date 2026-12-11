@@ -66,7 +66,7 @@ GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) запус
 | Переменная | Обязательна | По умолчанию | Что задаёт |
 |---|---|---|---|
 | `DATABASE_URL` | да | — | PostgreSQL, схема `postgresql+asyncpg://` |
-| `DB_POOL_SIZE` | нет | `10` | размер пула соединений, > 0 |
+| `DB_POOL_SIZE` | нет | `10` | постоянных соединений в пуле, > 0; под нагрузкой SQLAlchemy открывает ещё до 10 сверх него (`max_overflow`), итого до `DB_POOL_SIZE + 10` на процесс |
 | `LOG_LEVEL` | нет | `INFO` | `DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL` |
 | `GENERATION_COST` | нет | `10` | стоимость генерации, 1…1 000 000 000 |
 | `MAX_TOPUP_AMOUNT` | нет | `1000000000` | максимум одного пополнения, 1…1 000 000 000 |

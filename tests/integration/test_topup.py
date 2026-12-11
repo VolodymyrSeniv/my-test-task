@@ -68,6 +68,10 @@ async def test_topups_with_different_payments_add_up(
         pytest.param({"user_id": str(ALICE), "payment_id": "pay-1", "amount": 0}, id="zero"),
         pytest.param({"user_id": str(ALICE), "payment_id": "pay-1", "amount": 1.5}, id="fraction"),
         pytest.param({"user_id": str(ALICE), "payment_id": "pay-1"}, id="missing-amount"),
+        pytest.param(
+            {"user_id": str(ALICE), "payment_id": "pay-1", "amount": 1_000_000_001},
+            id="above-default-limit",
+        ),
         pytest.param({"user_id": "alice", "payment_id": "pay-1", "amount": 10}, id="user-not-uuid"),
     ],
 )
@@ -191,3 +195,23 @@ async def test_user_id_in_any_standard_uuid_form_is_the_same_user(
         "balance": 150,
     }
     assert await _rows(engine, "SELECT id, balance FROM users") == [(ALICE, 150)]
+
+
+async def test_topup_limit_comes_from_settings(migrated_database: str, engine: AsyncEngine) -> None:
+    app = create_app(make_settings(migrated_database, db_pool_size=5, max_topup_amount=100))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        too_much = await client.post(
+            "/topup", json={"user_id": str(ALICE), "payment_id": "pay-1", "amount": 101}
+        )
+        at_limit = await client.post(
+            "/topup", json={"user_id": str(ALICE), "payment_id": "pay-2", "amount": 100}
+        )
+    await app.state.engine.dispose()
+
+    assert too_much.status_code == 422
+    [error] = too_much.json()["detail"]
+    assert error["loc"] == ["body", "amount"]
+    assert error["type"] == "less_than_equal"
+    assert at_limit.status_code == 200
+    assert await _rows(engine, "SELECT payment_id, amount FROM ledger") == [("pay-2", 100)]

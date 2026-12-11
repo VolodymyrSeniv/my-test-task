@@ -45,9 +45,13 @@ services:
         - python
         - -c
         - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/openapi.json', timeout=2)"
-      interval: 2s
+      # Every check is a request.finished log line: poll every second while starting, then
+      # every 30 s.
+      start_period: 60s
+      start_interval: 1s
+      interval: 30s
       timeout: 3s
-      retries: 30
+      retries: 3
 
   db-test:
     image: postgres:16

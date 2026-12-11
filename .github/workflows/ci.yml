@@ -1,7 +1,10 @@
 name: CI
 
+# Pull requests, plus pushes to main after a merge. Pushes to PR branches are covered by
+# the pull_request run, so they do not trigger a second, duplicate run.
 on:
   push:
+    branches: [main]
   pull_request:
 
 # A newer push to the same ref cancels the outdated run.

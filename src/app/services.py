@@ -6,6 +6,7 @@ reading a value into Python, changing it and writing it back.
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import func, insert, literal, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -200,4 +201,63 @@ def _refund_statement(generation_id: uuid.UUID) -> Update:
         # No ORM objects are loaded, so there is nothing to synchronize; with the default
         # strategy the ORM drops RETURNING on an UPDATE ... FROM a CTE.
         .execution_options(synchronize_session=False)
+    )
+
+
+@dataclass(frozen=True)
+class OperationRecord:
+    id: int
+    type: str
+    amount: int
+    payment_id: str | None
+    generation_id: uuid.UUID | None
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class BalanceResult:
+    balance: int
+    operations: list[OperationRecord]
+
+
+async def get_balance(session: AsyncSession, user_id: uuid.UUID) -> BalanceResult:
+    """Balance and history in one read-only query, newest first (constitution XI).
+
+    SELECT u.balance, l.* FROM users u LEFT JOIN ledger l ON l.user_id = u.id
+    WHERE u.id = :uid ORDER BY l.id DESC
+
+    No row: an unknown user, balance 0 and no history; nothing is created (FR-017).
+    """
+    rows = (
+        await session.execute(
+            select(
+                User.balance,
+                LedgerEntry.id,
+                LedgerEntry.type,
+                LedgerEntry.amount,
+                LedgerEntry.payment_id,
+                LedgerEntry.generation_id,
+                LedgerEntry.created_at,
+            )
+            .select_from(User)
+            .outerjoin(LedgerEntry, LedgerEntry.user_id == User.id)
+            .where(User.id == user_id)
+            .order_by(LedgerEntry.id.desc())
+        )
+    ).all()
+    if not rows:
+        return BalanceResult(balance=0, operations=[])
+    return BalanceResult(
+        balance=rows[0].balance,
+        operations=[
+            OperationRecord(
+                id=row.id,
+                type=row.type,
+                amount=row.amount,
+                payment_id=row.payment_id,
+                generation_id=row.generation_id,
+                created_at=row.created_at,
+            )
+            for row in rows
+        ],
     )

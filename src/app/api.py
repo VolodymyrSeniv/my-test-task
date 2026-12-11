@@ -9,11 +9,13 @@ from fastapi.exceptions import RequestValidationError
 from app import services
 from app.db import Session
 from app.schemas import (
+    BalanceResponse,
     CompleteRequest,
     CompleteResponse,
     ErrorResponse,
     GenerationRequest,
     GenerationResponse,
+    Operation,
     TopupRequest,
     TopupResponse,
 )
@@ -85,3 +87,24 @@ async def post_complete(
 ) -> CompleteResponse:
     result = await services.complete_generation(session, generation_id, body.ok)
     return CompleteResponse(id=result.id, user_id=result.user_id, status=result.status)
+
+
+@router.get("/balance")
+async def get_balance(user_id: uuid.UUID, session: Session) -> BalanceResponse:
+    # Read-only: an unknown user gets 0 and [] and is not created (FR-017).
+    result = await services.get_balance(session, user_id)
+    return BalanceResponse(
+        user_id=user_id,
+        balance=result.balance,
+        operations=[
+            Operation(
+                id=op.id,
+                type=op.type,
+                amount=op.amount,
+                payment_id=op.payment_id,
+                generation_id=op.generation_id,
+                created_at=op.created_at,
+            )
+            for op in result.operations
+        ],
+    )

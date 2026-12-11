@@ -5,6 +5,7 @@ contract requires 422 for strings and fractional amounts.
 """
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StrictBool, StrictInt, StrictStr
@@ -54,6 +55,26 @@ class CompleteResponse(BaseModel):
     id: uuid.UUID
     user_id: uuid.UUID
     status: GenerationStatus
+
+
+OperationType = Literal["topup", "charge", "refund"]
+
+
+class Operation(BaseModel):
+    """One ledger entry (data-model.md, ledger); amount is signed."""
+
+    id: int
+    type: OperationType
+    amount: int
+    payment_id: str | None
+    generation_id: uuid.UUID | None
+    created_at: datetime
+
+
+class BalanceResponse(BaseModel):
+    user_id: uuid.UUID
+    balance: int
+    operations: list[Operation]
 
 
 class ErrorResponse(BaseModel):

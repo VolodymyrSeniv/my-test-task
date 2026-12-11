@@ -561,6 +561,40 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 
 ---
 
+## Phase 12: Изменения по ходу работы и отложенные поручения
+
+**Purpose**: работа, которой не было в исходном плане: смена требований, исправления по
+`/code-review` (принцип XIII) и поручения, ещё не начатые. Выполненное смерджено в `main`.
+
+- [X] T072 [US1] `user_id` — UUID (смена требований до мерджа PR #1): spec/data-model/contract/
+  quickstart/research, миграция 0001 исправлена на месте, модели, схемы, сервисы; демо-UUID
+  alice/bob/carol в spec.md FR-021. Коммиты `docs: user_id is a UUID`,
+  `test: user_id must be a UUID`, `feat!: user_id is a UUID` (PR #1).
+- [X] T073 Исправления по первому `/code-review` PR #1: NUL в `payment_id` → 422; явный
+  `pool_size=0` не заменяется дефолтом; `engine.dispose()` в lifespan (пары `test:` → `fix:`,
+  PR #1).
+- [X] T074 Исправления по второму `/code-review` PR #1: `%` в URL тестовой БД для alembic;
+  подклассы доменных ошибок маппятся по MRO, незамапленная — `LookupError`; контракт: любая
+  стандартная запись UUID на входе, канонический вид в ответе; понятная ошибка без
+  `DATABASE_URL`; CI запускается на `pull_request` и `push` в `main` без дублей (PR #1).
+- [X] T075 [US2] Исправления по `/code-review` PR #2: случай «слишком длинный `user_id`»;
+  402-тест сверяет журнал и платежи целиком; 402/409 описаны в OpenAPI (`ErrorResponse`)
+  (PR #2).
+- [ ] T076 Ветка `feat/settings`: конфигурация через pydantic-settings вместо `os.environ` в
+  src/app/config.py. *Детали поручения в этой сессии не получены — уточнить.* Противоречит
+  research.md R10 («без pydantic-settings»): сначала обновить R10 (`docs:`), затем
+  `test:` → `feat:`; сохранить понятную ошибку без `DATABASE_URL` (тесты tests/unit/test_config.py).
+- [ ] T077 Ветка `feat/settings`: при `ok: false` сумма возврата берётся из записи `charge`
+  этой генерации в `ledger` (`-amount`), а не из константы `GENERATION_COST` — возврат равен
+  фактическому списанию, даже если цена изменится. После задачи возврата US3. *Детали
+  поручения в этой сессии не получены — уточнить.* `test:` → `feat:`.
+- [ ] T078 Ветка `ci/bump-actions`: обновить мажорные версии `actions/checkout` и
+  `actions/setup-python` в .github/workflows/ci.yml до актуальных на момент выполнения
+  (проверить по релизам). *Детали поручения в этой сессии не получены — уточнить.*
+  Commit: `ci: bump GitHub Actions to current major versions`
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

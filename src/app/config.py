@@ -1,0 +1,11 @@
+"""Settings from environment variables, read when the app is created."""
+
+import os
+
+
+def database_url() -> str:
+    return os.environ["DATABASE_URL"]
+
+
+def db_pool_size() -> int:
+    return int(os.environ.get("DB_POOL_SIZE", "10"))

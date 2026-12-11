@@ -76,6 +76,10 @@ docker compose --profile test up -d --wait db-test
 TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5433/credits_test poetry run pytest -n 4
 ```
 
+`TEST_DATABASE_URL` задаётся в команде, а не в `.env`: это не настройка приложения, и
+`Settings` (`extra="forbid"`) отверг бы её как лишний ключ (research.md R10). Для локального
+запуска самого сервиса без Docker: `cp .env.example .env`.
+
 Каждый xdist-воркер работает в своей БД (`credits_test_gw0…gw3`). Без `TEST_DATABASE_URL`
 интеграционные тесты падают с явной ошибкой (не пропускаются).
 

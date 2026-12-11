@@ -53,10 +53,10 @@
   Доказательство — тест с падающим `AsyncSession.commit`: ответ 500 и пустые таблицы (с
   `scope` по умолчанию тест красный). Проверка «данные видны сразу после ответа» этого не
   доказывает: `httpx.ASGITransport` возвращает ответ только после завершения приложения.
-- **Создание движка**: `create_app(database_url: str | None = None, pool_size: int | None =
-  None)` создаёт движок и sessionmaker сразу (не в lifespan) и кладёт их в `app.state`;
-  `get_session` берёт sessionmaker из `request.app.state`. Без аргументов значения берутся из
-  `config.py`. Модульного `app = create_app()` нет — uvicorn запускается с
+- **Создание движка**: `create_app(settings: Settings | None = None)` создаёт движок и
+  sessionmaker сразу (не в lifespan) и кладёт их и `settings` в `app.state`; `get_session`
+  берёт sessionmaker из `request.app.state`. Без аргумента `Settings()` создаётся здесь же,
+  при старте процесса (research.md R10). Модульного `app = create_app()` нет — uvicorn запускается с
   `--factory app.main:create_app`, поэтому импорт `app.main` в тестах не требует
   `DATABASE_URL`. `httpx.ASGITransport` не вызывает lifespan, поэтому от lifespan движок не
   зависит; тестовая фикстура сама вызывает `app.state.engine.dispose()`.
@@ -116,7 +116,10 @@
 
 ## R8. Валидация входа
 
-- **Decision**: Pydantic v2: `amount: StrictInt` с `gt=0, le=1_000_000_000`; `ok: StrictBool`;
+- **Decision**: Pydantic v2: `amount: StrictInt` с `gt=0`; верхняя граница —
+  `Settings.max_topup_amount` (R10): схема модульная и не знает настроек, поэтому эндпоинт
+  проверяет её сам и отвечает стандартной 422 FastAPI (`RequestValidationError`, тип
+  `less_than_equal`, `loc: ["body", "amount"]`); `ok: StrictBool`;
   `user_id` — `UUID` (в теле и в query `GET /balance`; не UUID или отсутствует → 422; любая
   стандартная запись UUID принимается, в ответе — канонический вид),
   `payment_id`: 1–128 символов без NUL (PostgreSQL `TEXT` не хранит NUL; иначе INSERT дал бы
@@ -164,12 +167,43 @@
 
 ## R10. Конфигурация
 
-- **Decision**: модуль `app/config.py` читает `os.environ`: `DATABASE_URL`,
-  `DB_POOL_SIZE` (по умолчанию 10); `LOG_LEVEL` добавляется вместе с логированием (T059 в tasks.md).
-  `SEED_DEMO_DATA` в Python не читается — его проверяет `entrypoint.sh`. Без
-  pydantic-settings.
-- **Rationale**: две-три переменные не оправдывают зависимость; переменные появляются вместе
-  с кодом, который их использует (принцип III).
+- **Decision** (конституция XIV): класс `Settings(BaseSettings)` в `src/app/settings.py`:
+  - `database_url: PostgresDsn` со схемой только `postgresql+asyncpg` — обязательное, без
+    дефолта;
+  - `db_pool_size: PositiveInt = 10`;
+  - `log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"` (читает
+    логирование, T059);
+  - `generation_cost: PositiveInt = 10` (FR-006);
+  - `max_topup_amount: PositiveInt = 1_000_000_000` (R8).
+
+  `model_config`: `env_file=".env"`, `extra="forbid"`. Приоритет источников —
+  стандартный для pydantic-settings: аргументы конструктора → переменные окружения → `.env`.
+  Ошибка валидации — `pydantic.ValidationError` с именем поля; имена переменных
+  регистронезависимы, поэтому `database_url` в ошибке и есть имя переменной `DATABASE_URL`.
+- **Где создаётся**: один раз при старте процесса — `create_app()` (uvicorn
+  `--factory`), `migrations/env.py` (если вызывающий не задал `sqlalchemy.url`, как делают
+  тесты), `run()` сида. Код получает значения из этого экземпляра: `GENERATION_COST` и
+  `MAX_TOPUP_AMOUNT` больше не константы модулей; сервис `start_generation` принимает
+  стоимость аргументом, эндпоинты берут `Settings` из `app.state`.
+- **`extra="forbid"` и `TEST_DATABASE_URL`**: pydantic-settings применяет `extra` к
+  аргументам конструктора и к ключам `.env`; переменные процесса, не совпадающие с полями,
+  источник окружения не читает вовсе (иначе любой `PATH` был бы ошибкой). Поэтому
+  `TEST_DATABASE_URL` — переменная тестовой инфраструктуры, не поле `Settings`: тесты читают
+  её из `os.environ`, она передаётся в команде запуска тестов (quickstart, CI) и в `.env` не
+  записывается — там она была бы лишним ключом и ошибкой. Тесты создают `Settings`
+  явно с `_env_file=None`, чтобы локальный `.env` разработчика не влиял на результат.
+- **Файлы**: `.env.example` в репозитории — все переменные с комментариями и значениями для
+  локального запуска; `.env` — в `.gitignore` и `.dockerignore`. docker compose задаёт
+  переменные контейнерам в `environment:` и `.env` не использует: `docker compose up`
+  работает на чистом клоне.
+- **`SEED_DEMO_DATA`**: переключатель шага `entrypoint.sh`, Python его не читает, поэтому
+  в `Settings` не входит.
+- **Rationale**: одна типизированная точка конфигурации, ошибка — при старте, а не посреди
+  запроса; значения, зависящие от окружения, не спрятаны в коде.
+- **Alternatives**: `os.environ` в модуле `config.py` (прежнее решение) — без проверки типов,
+  `DB_POOL_SIZE=abc` падал бы не на старте с понятной ошибкой, а при создании движка;
+  ленивое создание настроек при первом обращении — ошибка конфигурации всплывала бы на
+  первом запросе.
 
 ## R11. Миграции и одновременный старт
 

@@ -21,6 +21,8 @@ def schema() -> dict[str, Any]:
     [
         pytest.param("/topup", "409", id="topup-payment-conflict"),
         pytest.param("/generations", "402", id="generation-insufficient-credits"),
+        pytest.param("/generations/{generation_id}/complete", "404", id="complete-not-found"),
+        pytest.param("/generations/{generation_id}/complete", "409", id="complete-conflict"),
     ],
 )
 def test_domain_error_response_is_documented(

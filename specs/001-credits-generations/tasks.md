@@ -579,7 +579,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 
 **Goal**: проверяющий запускает и понимает решение без автора.
 
-- [ ] T067 [US5] Написать README.md: badge CI (статус workflow `ci.yml`) в начале; запуск (`docker compose up --build`), тесты (в контейнере и
+- [X] T067 [US5] Написать README.md: badge CI (статус workflow `ci.yml`) в начале; запуск (`docker compose up --build`), тесты (в контейнере и
   локально: `docker compose --profile test up -d --wait db-test` +
   `TEST_DATABASE_URL=… poetry run pytest -n 4`; каждый воркер — своя БД `credits_test_gwN`),
   CI (lint → typecheck → test → docker, fail fast; БД в CI поднимается тем же
@@ -590,6 +590,8 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   `payment_id`), что не сделано и почему (spec.md → «Вне скоупа», ограничение «событие
   пишется до коммита» из research.md R9).
   Commit: `docs: README with run instructions, demo data, concurrency notes and assumptions`
+  *Проверено:* все команды README выполнены на чистом состоянии (`docker compose --profile
+  test down -v`), ответы `curl` в README — реальные из этого прогона.
 
 **Checkpoint**: pre-commit проходит; README покрывает все пункты FR-019 и конституции VI.
 

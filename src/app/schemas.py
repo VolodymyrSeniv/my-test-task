@@ -9,8 +9,6 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StrictInt, StrictStr
 
-MAX_TOPUP_AMOUNT = 1_000_000_000
-
 # PostgreSQL text cannot store NUL; rejecting it here keeps such input a 422, not a 500.
 _NO_NUL = r"^[^\x00]*$"
 
@@ -22,7 +20,8 @@ PaymentId = Annotated[StrictStr, Field(min_length=1, max_length=128, pattern=_NO
 class TopupRequest(BaseModel):
     user_id: UserId
     payment_id: PaymentId
-    amount: Annotated[StrictInt, Field(gt=0, le=MAX_TOPUP_AMOUNT)]
+    # The upper bound is Settings.max_topup_amount, checked by the endpoint (research.md R8).
+    amount: Annotated[StrictInt, Field(gt=0)]
 
 
 class TopupResponse(BaseModel):

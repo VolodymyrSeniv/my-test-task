@@ -36,6 +36,13 @@
   `Depends(scope=...)`). Для установленной версии фиксируем вариант, при котором выход
   зависимости выполняется до отправки ответа (при необходимости `scope="function"`), и
   закрепляем интеграционным тестом: сразу после ответа данные видны из другого соединения.
+- **Создание движка**: `create_app(database_url: str | None = None, pool_size: int | None =
+  None)` создаёт движок и sessionmaker сразу (не в lifespan) и кладёт их в `app.state`;
+  `get_session` берёт sessionmaker из `request.app.state`. Без аргументов значения берутся из
+  `config.py`. Модульного `app = create_app()` нет — uvicorn запускается с
+  `--factory app.main:create_app`, поэтому импорт `app.main` в тестах не требует
+  `DATABASE_URL`. `httpx.ASGITransport` не вызывает lifespan, поэтому от lifespan движок не
+  зависит; тестовая фикстура сама вызывает `app.state.engine.dispose()`.
 - **Alternatives**: commit в каждом сервисе — ломает атомарность сида и снимает advisory
   lock после первой операции; middleware-транзакция — сложнее, чем зависимость.
 
@@ -97,7 +104,7 @@
   `user_id` в `GET /balance` — обязательный query-параметр (иначе 422).
 - **Rationale**: без `Strict*` Pydantic в lax-режиме превращает `"10"` и `10.0` в `10`, а
   спека требует 422 для строк и дробных. Верхний предел пополнения защищает от переполнения
-  `BIGINT` (допущение «разумный предел» из спеки; фиксируется в README).
+  `BIGINT` (допущение спеки о пределе пополнения; фиксируется в README).
 
 ## R9. Логирование
 
@@ -108,13 +115,20 @@
     со `StreamHandler(stdout)` + JSON-форматтер, `respect_handler_level=True`. Подкласс
     `QueueHandler` переопределяет `prepare()` и возвращает запись как есть (очередь
     внутрипроцессная, сериализация не нужна; иначе stdlib склеивает traceback в `message`).
-    Listener стартует в lifespan приложения и в `main()` сида, останавливается при выходе.
+    Listener стартует в lifespan приложения и в `run()` сида, останавливается при выходе.
+    В тестах listener не нужен и не запускается (`ASGITransport` не вызывает lifespan):
+    `caplog` перехватывает записи на корневом логгере до очереди, а записи в очереди без
+    listener просто не выводятся.
   - `request_id` — `ContextVar`; в каждую запись попадает через `logging.setLogRecordFactory`
     (а не через фильтр хендлера) — тогда он есть и в записях, которые видит `caplog` в тестах.
   - Middleware — чистый ASGI (не `BaseHTTPMiddleware`, у которого проблемы с contextvars):
     берёт `X-Request-ID` или `uuid4().hex`, ставит contextvar, добавляет заголовок в ответ,
-    логирует `request.finished` (метод, путь, статус, длительность; 2xx — info,
-    4xx — warning). Необработанное исключение ловит сама, логирует `error` с traceback и
+    логирует `request.finished` (метод, путь, статус, длительность). Уровень: 2xx — info;
+    доменный 4xx — уровень из маппинга ошибок (`errors.py`, contracts/http-api.md), который
+    exception handler передаёт middleware через ContextVar; прочие 4xx (422, неизвестный
+    маршрут) — warning. Exception handler доменных ошибок сам не логирует — у 4xx один источник
+    уровня (маппинг) и одна запись `request.finished` плюс бизнес-событие из сервиса.
+    Необработанное исключение middleware ловит сама, логирует `error` с traceback и
     отвечает 500 с `X-Request-ID` (стандартный `ServerErrorMiddleware` Starlette стоит снаружи
     пользовательских middleware и заголовок бы не добавил).
   - Access-лог uvicorn отключён (`--no-access-log`), его заменяет `request.finished`.
@@ -131,8 +145,11 @@
 ## R10. Конфигурация
 
 - **Decision**: модуль `app/config.py` читает `os.environ`: `DATABASE_URL`,
-  `DB_POOL_SIZE` (по умолчанию 10), `LOG_LEVEL`, `SEED_DEMO_DATA`. Без pydantic-settings.
-- **Rationale**: четыре переменные не оправдывают зависимость (принцип III).
+  `DB_POOL_SIZE` (по умолчанию 10); `LOG_LEVEL` добавляется вместе с логированием (T047 в tasks.md).
+  `SEED_DEMO_DATA` в Python не читается — его проверяет `entrypoint.sh`. Без
+  pydantic-settings.
+- **Rationale**: две-три переменные не оправдывают зависимость; переменные появляются вместе
+  с кодом, который их использует (принцип III).
 
 ## R11. Миграции и одновременный старт
 
@@ -168,9 +185,9 @@
   - Перед каждым тестом `TRUNCATE users, payments, generations, ledger RESTART IDENTITY
     CASCADE`; после каждого — autouse-проверка инварианта `balance = SUM(ledger.amount)` по
     всем пользователям (принцип VIII, SC-004).
-  - HTTP — `httpx.AsyncClient(transport=ASGITransport(app))`; параллельность —
-    `asyncio.gather` (50 запросов для SC-001), пул соединений тестового движка ≥ числа
-    одновременных запросов.
+  - HTTP — `httpx.AsyncClient(transport=ASGITransport(app))`, где
+    `app = create_app(database_url=TEST_DATABASE_URL, pool_size=60)`; параллельность —
+    `asyncio.gather` (50 запросов для SC-001), поэтому пул ≥ 50.
   - pytest-asyncio: `asyncio_mode = "auto"`, loop scope `session` для фикстур и тестов
     (общий движок на сессию).
   - Покрытие: `addopts = "--cov=app --cov-branch --cov-fail-under=90 --cov-report=term-missing"`;
@@ -185,6 +202,10 @@
   - `builder-dev` — от `builder`, `poetry install --no-root` (с dev-группой);
   - `runtime` — чистый slim, копирует `.venv` из `builder`, `src/`, `migrations/`,
     `alembic.ini`, `docker/entrypoint.sh`; `PATH=/app/.venv/bin:$PATH`; без Poetry;
+    `ENTRYPOINT ["docker/entrypoint.sh"]`, `CMD ["uvicorn", "--factory",
+    "app.main:create_app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]`.
+    entrypoint: миграции → [сид] → `exec "$@"` — порядок старта из спеки сохраняется, а
+    `docker compose run app <cmd>` выполняет `<cmd>` после миграций и сида;
   - `test` — от `builder-dev` (Poetry есть), копирует `src/`, `tests/`, `migrations/`;
     команда `poetry run pytest`.
   - `docker-compose.yml`: `db` (postgres:16, volume, healthcheck `pg_isready`), `app`

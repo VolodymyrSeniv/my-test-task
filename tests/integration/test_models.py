@@ -18,7 +18,8 @@ pytestmark = pytest.mark.integration
 
 
 def _diff(connection: Connection) -> list[Any]:
-    return compare_metadata(MigrationContext.configure(connection), Base.metadata)
+    diff: list[Any] = compare_metadata(MigrationContext.configure(connection), Base.metadata)
+    return diff
 
 
 async def test_orm_metadata_matches_migrated_schema(engine: AsyncEngine) -> None:

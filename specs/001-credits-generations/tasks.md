@@ -149,7 +149,7 @@ README → Polish.
   `alembic.autogenerate.compare_metadata(MigrationContext.configure(conn), Base.metadata)`
   после миграций возвращает пустой список (research.md R2).
   Commit: `test: ORM metadata matches the migrated schema`
-- [ ] T013 [US1] Реализовать src/app/models.py: `Base(DeclarativeBase)` и модели `User`,
+- [X] T013 [US1] Реализовать src/app/models.py: `Base(DeclarativeBase)` и модели `User`,
   `Payment`, `Generation`, `LedgerEntry` (`Mapped[...]`, `mapped_column`) с колонками,
   `CHECK`-ограничениями и частичными индексами как в migrations/versions/0001_initial.py — по
   data-model.md `users.id`, `users.balance`, `payments.payment_id`, `payments.user_id`,

@@ -226,3 +226,19 @@ def test_extra_fields_cannot_overwrite_core_fields() -> None:
     assert data["logger"] == "app.test"
     assert datetime.fromisoformat(data["ts"]).utcoffset() is not None
     assert data["request_id"] == "req-1"
+
+
+def test_level_also_filters_loggers_with_their_own_level() -> None:
+    """uvicorn's dictConfig sets uvicorn.error to INFO; LOG_LEVEL=WARNING must still hide
+    its INFO records, not just those of loggers that inherit the root level."""
+    stream = io.StringIO()
+    uvicorn_error = logging.getLogger("uvicorn.error")
+    uvicorn_error.setLevel(logging.INFO)
+    try:
+        with configure_logging("WARNING", stream=stream):
+            uvicorn_error.info("Application startup complete.")
+            uvicorn_error.warning("shown")
+
+        assert [line["message"] for line in _lines(stream)] == ["shown"]
+    finally:
+        uvicorn_error.setLevel(logging.NOTSET)

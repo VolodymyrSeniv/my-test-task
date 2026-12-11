@@ -14,6 +14,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 import httpx
 import pytest
 from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.types import Receive, Scope, Send
 
 from app.main import create_app
 from tests.settings import make_settings
@@ -42,6 +43,10 @@ async def _unavailable() -> JSONResponse:
     return JSONResponse({"detail": "try later"}, status_code=503)
 
 
+async def _silent(scope: Scope, receive: Receive, send: Send) -> None:
+    """An ASGI app that returns without sending a response (as when the client is gone)."""
+
+
 @pytest.fixture
 async def client(migrated_database: str) -> AsyncIterator[httpx.AsyncClient]:
     """The real app plus two failing routes; app exceptions become responses, not raises."""
@@ -49,6 +54,7 @@ async def client(migrated_database: str) -> AsyncIterator[httpx.AsyncClient]:
     app.add_api_route("/test/boom", _boom)
     app.add_api_route("/test/boom-mid-stream", _boom_mid_stream)
     app.add_api_route("/test/unavailable", _unavailable)
+    app.mount("/test/silent", _silent)
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
@@ -236,3 +242,17 @@ async def _balance_with_header(client: httpx.AsyncClient, value: str) -> httpx.R
     return await client.get(
         "/balance", params={"user_id": str(ALICE)}, headers={"X-Request-ID": value}
     )
+
+
+async def test_request_that_ends_without_a_response_is_logged_not_crashed(
+    client: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    """No http.response.start: nothing to add the header to, but the request is still logged
+    once, as a warning with no status, and the middleware raises nothing."""
+    await client.get("/test/silent/", headers={"X-Request-ID": "req-silent"})
+
+    record = _finished(caplog)
+    assert record.levelno == logging.WARNING
+    assert record.__dict__["status"] is None
+    assert record.__dict__["request_id"] == "req-silent"
+    assert record.exc_info is None

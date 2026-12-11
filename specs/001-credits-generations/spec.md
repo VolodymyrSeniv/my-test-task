@@ -258,7 +258,8 @@ ok: false → failed + возврат кредитов; повтор с тем �
 **Ограничения поставки (заданы заказчиком)**
 
 - Старт контейнера приложения: `entrypoint.sh` → `alembic upgrade head` → при
-  `SEED_DEMO_DATA=true` — `python -m app.seed` → `exec uvicorn`.
+  `SEED_DEMO_DATA=true` — `python -m app.seed` → `exec` команды контейнера (по умолчанию
+  uvicorn).
 - Сервис приложения в `docker compose` зависит от базы с `condition: service_healthy`;
   healthcheck базы — `pg_isready`.
 - Сид выполняется в одной транзакции под `pg_advisory_xact_lock` (сериализация между

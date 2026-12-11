@@ -155,6 +155,14 @@
     отвечает 500 с `X-Request-ID` (стандартный `ServerErrorMiddleware` Starlette стоит снаружи
     пользовательских middleware и заголовок бы не добавил).
   - Access-лог uvicorn отключён (`--no-access-log`), его заменяет `request.finished`.
+  - `configure_logging()` — контекстный менеджер: ставит `QueueHandler` на корневой логгер,
+    запускает listener, перенаправляет логгеры `uvicorn*` (их собственные текстовые хендлеры
+    снимаются, `propagate=True`) в тот же JSON-вывод; при выходе дожидается очереди и всё
+    восстанавливает. 500 от middleware: `{"detail": "Internal Server Error", "code":
+    "internal_error"}`; исключение после начала ответа логируется `error` и пробрасывается.
+    Уровни бизнес-событий: применённая операция и повтор — info; отказ — уровень его
+    HTTP-маппинга (`topup.conflict`, `generation.complete_conflict` — warning;
+    `generation.insufficient_credits` — info).
   - Бизнес-события (NFR-003) логируются в сервисных функциях:
     `topup.credited`, `topup.duplicate`, `topup.conflict`, `generation.charged`,
     `generation.insufficient_credits`, `generation.done`, `generation.failed`,

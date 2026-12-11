@@ -460,47 +460,58 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 **Independent Test**: запрос с `X-Request-ID: abc` → тот же заголовок в ответе, все записи
 лога запроса содержат `request_id: abc`; 402/409 — warning/info, 500 — error с traceback.
 
-- [ ] T056 [P] Юнит-тесты JSON-форматтера в tests/unit/test_log.py: одна строка — валидный
+- [X] T056 [P] Юнит-тесты JSON-форматтера в tests/unit/test_log.py: одна строка — валидный
   JSON с `ts`, `level`, `logger`, `message`, `request_id`, полями из `extra`; при исключении
   — поле `exc` с traceback (research.md R9).
   Commit: `test: JSON log formatter output`
-- [ ] T057 Реализовать JSON-форматтер в src/app/log.py.
+- [X] T057 Реализовать JSON-форматтер в src/app/log.py.
   Commit: `feat: JSON log formatter`
-- [ ] T058 Юнит-тесты в tests/unit/test_log.py: record factory добавляет `request_id` из
+- [X] T058 Юнит-тесты в tests/unit/test_log.py: record factory добавляет `request_id` из
   ContextVar в каждую запись (и значение по умолчанию вне запроса); `configure_logging` с
   потоком `io.StringIO` — запись проходит через `QueueHandler` → `QueueListener`, после
   `stop()` в потоке JSON-строка, traceback не склеен в `message`.
   Commit: `test: non-blocking logging pipeline with request_id`
-- [ ] T059 Реализовать в src/app/log.py ContextVar `request_id`, record factory, подкласс
+- [X] T059 Реализовать в src/app/log.py ContextVar `request_id`, record factory, подкласс
   `QueueHandler` с `prepare()` без изменений записи, `configure_logging()` → `QueueListener`;
   уровень — `Settings.log_level` (поле уже есть, T076); запуск/остановка listener в lifespan src/app/main.py. В
   интеграционных тестах listener не нужен и не запускается (`ASGITransport` не вызывает
   lifespan; `caplog` перехватывает записи до очереди, research.md R9).
   Commit: `feat: non-blocking JSON logging with request_id context`
-- [ ] T060 Интеграционные тесты в tests/integration/test_request_id.py: входящий
+- [X] T060 Интеграционные тесты в tests/integration/test_request_id.py: входящий
   `X-Request-ID` возвращается без изменений; без заголовка — сгенерированный; заголовок есть
   в 200, 402, 422 и 500 (тестовый роут, бросающий исключение, добавляется к приложению в
   тесте); 500 логируется `error` с traceback; `request.finished`: 2xx — info, доменные 4xx —
   уровень из маппинга (402 → info, 409 → warning), 422 — warning; на доменный 4xx нет
   отдельной записи от exception handler (SC-008, NFR-004, research.md R9).
   Commit: `test: X-Request-ID on every response and request.finished log levels`
-- [ ] T061 Реализовать ASGI `RequestIdMiddleware` в src/app/middleware.py (не
+- [X] T061 Реализовать ASGI `RequestIdMiddleware` в src/app/middleware.py (не
   `BaseHTTPMiddleware`): ContextVar, заголовок ответа, `request.finished`, перехват
   необработанного исключения → лог error + 500 `internal_error` с заголовком; уровень
   `request.finished` для доменного 4xx — из маппинга src/app/errors.py (exception handler
   передаёт его через ContextVar); подключить в src/app/main.py.
   Commit: `feat: request id middleware with request.finished logging`
-- [ ] T062 Интеграционные тесты в tests/integration/test_events.py (`caplog`): все записи
+- [X] T062 Интеграционные тесты в tests/integration/test_events.py (`caplog`): все записи
   одного запроса содержат его `request_id`; события `generation.charged`,
   `credits.refunded`, `generation.complete_conflict` пишутся с идентификаторами из NFR-003
   (SC-007).
+  *Расширено (принцип I):* тесты на **все 10** событий NFR-003 — имя, уровень, поля из
+  таблицы NFR-003 и `request_id` вызвавшего запроса, ровно одна запись на событие; иначе
+  7 событий из T063 были бы кодом без падающего теста. Уровни: применённая операция и
+  безвредный повтор — info; отказ — уровень его HTTP-маппинга (402 info, 409 warning).
   Commit: `test: business events logged with request and entity ids`
-- [ ] T063 Логировать все 10 событий NFR-003 в src/app/services.py: `topup.credited`,
+- [X] T063 Логировать все 10 событий NFR-003 в src/app/services.py: `topup.credited`,
   `topup.duplicate`, `topup.conflict`, `generation.charged`,
   `generation.insufficient_credits`, `generation.done`, `generation.failed`,
   `credits.refunded`, `generation.complete_noop`, `generation.complete_conflict` — с полями
   из таблицы NFR-003 через `extra`.
   Commit: `feat: structured business event logging`
+  *При реализации фазы 8:* `configure_logging(level, stream=None)` — контекстный менеджер
+  (запуск listener, перенаправление логгеров uvicorn в тот же JSON-конвейер, полное
+  восстановление при выходе); lifespan оборачивает в него работу приложения. Доп. пара
+  `test: lifespan passes the middleware stack and a handled 5xx logs as error` — тесты на
+  пропуск ASGI lifespan через middleware и уровень error для 5xx без исключения. Тест
+  `test: empty X-Request-ID is replaced by a generated id` зелёный сразу (фиксирует
+  поведение `or uuid4().hex`).
 
 **Checkpoint**: полный прогон зелёный, pre-commit проходит.
 

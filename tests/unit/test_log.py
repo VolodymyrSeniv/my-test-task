@@ -187,3 +187,19 @@ async def test_app_lifespan_runs_logging_at_the_settings_level(
         logging.getLogger("app.test").warning("shown")
 
     assert [line["message"] for line in _lines(stream)] == ["shown"]
+
+
+def test_disabled_uvicorn_access_log_stays_disabled() -> None:
+    """`uvicorn --no-access-log` leaves uvicorn.access with no handlers and propagate=False;
+    request.finished replaces it (research.md R9), so it must not be switched back on."""
+    stream = io.StringIO()
+    access = logging.getLogger("uvicorn.access")
+    access.handlers.clear()
+    access.propagate = False
+    try:
+        with configure_logging("INFO", stream=stream):
+            access.info('127.0.0.1:5000 - "GET /balance HTTP/1.1" 200')
+
+        assert stream.getvalue() == ""
+    finally:
+        access.propagate = True

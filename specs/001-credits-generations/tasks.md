@@ -93,7 +93,7 @@ README → Polish.
   `GenerationNotFound` → 404 `generation_not_found` info, `GenerationConflict` → 409
   `generation_conflict` warning (contracts/http-api.md → «Маппинг доменных ошибок»).
   Commit: `test: domain errors map to HTTP status, code and log level`
-- [ ] T007 Реализовать доменные исключения и `GENERATION_COST = 10` в src/app/domain.py и
+- [X] T007 Реализовать доменные исключения и `GENERATION_COST = 10` в src/app/domain.py и
   чистую функцию маппинга исключение → (status, code, log level) в src/app/errors.py —
   единственный источник уровня лога для доменных 4xx (contracts/http-api.md; его использует
   `request.finished`, обработчик ошибки сам не логирует, research.md R9).

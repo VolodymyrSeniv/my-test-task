@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import func, insert, literal, select, update
+from sqlalchemy import Text, func, insert, literal, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.dml import Update
@@ -18,7 +18,9 @@ from app.domain import (
     CompleteDecision,
     GenerationConflict,
     GenerationNotFound,
+    GenerationStatus,
     InsufficientCredits,
+    OperationType,
     PaymentConflict,
     PaymentDetails,
     PaymentReplay,
@@ -82,7 +84,7 @@ async def topup(
     ).scalar_one()
     await session.execute(
         insert(LedgerEntry).values(
-            user_id=user_id, type="topup", amount=amount, payment_id=payment_id
+            user_id=user_id, type=OperationType.TOPUP, amount=amount, payment_id=payment_id
         )
     )
     logger.info(
@@ -96,7 +98,7 @@ async def topup(
 class GenerationResult:
     id: uuid.UUID
     user_id: uuid.UUID
-    status: str
+    status: GenerationStatus
     balance: int
 
 
@@ -124,7 +126,7 @@ async def start_generation(
     ).one()
     await session.execute(
         insert(LedgerEntry).values(
-            user_id=user_id, type="charge", amount=-cost, generation_id=generation.id
+            user_id=user_id, type=OperationType.CHARGE, amount=-cost, generation_id=generation.id
         )
     )
     logger.info(
@@ -137,7 +139,10 @@ async def start_generation(
         },
     )
     return GenerationResult(
-        id=generation.id, user_id=user_id, status=generation.status, balance=balance
+        id=generation.id,
+        user_id=user_id,
+        status=GenerationStatus(generation.status),
+        balance=balance,
     )
 
 
@@ -145,19 +150,19 @@ async def start_generation(
 class CompleteResult:
     id: uuid.UUID
     user_id: uuid.UUID
-    status: str
+    status: GenerationStatus
 
 
 async def complete_generation(
     session: AsyncSession, generation_id: uuid.UUID, ok: bool
 ) -> CompleteResult:
-    new_status = "done" if ok else "failed"
+    new_status = GenerationStatus.DONE if ok else GenerationStatus.FAILED
     # Only a pending generation moves: concurrent completes queue on the row lock and the
     # later ones find it no longer pending (research.md R6).
     user_id = (
         await session.execute(
             update(Generation)
-            .where(Generation.id == generation_id, Generation.status == "pending")
+            .where(Generation.id == generation_id, Generation.status == GenerationStatus.PENDING)
             .values(status=new_status, updated_at=func.now())
             .returning(Generation.user_id)
         )
@@ -198,22 +203,23 @@ async def _answer_finished(
     ).one_or_none()
     if current is None:
         raise GenerationNotFound("no generation with this id")
-    decision = decide_complete(current.status, ok)
+    status = GenerationStatus(current.status)
+    decision = decide_complete(status, ok)
     if decision is CompleteDecision.CONFLICT:
         logger.warning(
             "generation.complete_conflict",
-            extra={"generation_id": generation_id, "status": current.status, "ok": ok},
+            extra={"generation_id": generation_id, "status": status, "ok": ok},
         )
-        raise GenerationConflict(f"generation is already {current.status}")
+        raise GenerationConflict(f"generation is already {status}")
     if decision is CompleteDecision.APPLY:
         # Still pending although the conditional UPDATE matched nothing: the data or the
         # locking is broken. Fail loudly instead of answering 200.
         raise RuntimeError(f"generation {generation_id} is pending but was not updated")
     logger.info(
         "generation.complete_noop",
-        extra={"generation_id": generation_id, "status": current.status},
+        extra={"generation_id": generation_id, "status": status},
     )
-    return CompleteResult(id=generation_id, user_id=current.user_id, status=current.status)
+    return CompleteResult(id=generation_id, user_id=current.user_id, status=status)
 
 
 def _refund_statement(generation_id: uuid.UUID) -> Update:
@@ -234,10 +240,10 @@ def _refund_statement(generation_id: uuid.UUID) -> Update:
     """
     charge = select(
         LedgerEntry.user_id,
-        literal("refund"),
+        literal(OperationType.REFUND.value, Text),
         -LedgerEntry.amount,
         LedgerEntry.generation_id,
-    ).where(LedgerEntry.generation_id == generation_id, LedgerEntry.type == "charge")
+    ).where(LedgerEntry.generation_id == generation_id, LedgerEntry.type == OperationType.CHARGE)
     refund = (
         insert(LedgerEntry)
         .from_select(["user_id", "type", "amount", "generation_id"], charge)
@@ -258,7 +264,7 @@ def _refund_statement(generation_id: uuid.UUID) -> Update:
 @dataclass(frozen=True)
 class OperationRecord:
     id: int
-    type: str
+    type: OperationType
     amount: int
     payment_id: str | None
     generation_id: uuid.UUID | None
@@ -303,7 +309,7 @@ async def get_balance(session: AsyncSession, user_id: uuid.UUID) -> BalanceResul
         operations=[
             OperationRecord(
                 id=row.id,
-                type=row.type,
+                type=OperationType(row.type),
                 amount=row.amount,
                 payment_id=row.payment_id,
                 generation_id=row.generation_id,

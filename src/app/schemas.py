@@ -6,9 +6,11 @@ contract requires 422 for strings and fractional amounts.
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated
 
 from pydantic import BaseModel, Field, StrictBool, StrictInt, StrictStr
+
+from app.domain import GenerationStatus, OperationType
 
 # PostgreSQL text cannot store NUL; rejecting it here keeps such input a 422, not a 500.
 _NO_NUL = r"^[^\x00]*$"
@@ -32,9 +34,6 @@ class TopupResponse(BaseModel):
     balance: int
 
 
-GenerationStatus = Literal["pending", "done", "failed"]
-
-
 class GenerationRequest(BaseModel):
     user_id: UserId
 
@@ -55,9 +54,6 @@ class CompleteResponse(BaseModel):
     id: uuid.UUID
     user_id: uuid.UUID
     status: GenerationStatus
-
-
-OperationType = Literal["topup", "charge", "refund"]
 
 
 class Operation(BaseModel):

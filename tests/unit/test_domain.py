@@ -4,6 +4,7 @@ import pytest
 
 from app.domain import (
     CompleteDecision,
+    GenerationStatus,
     PaymentDetails,
     PaymentReplay,
     compare_payment,
@@ -37,16 +38,22 @@ def test_different_user_or_amount_is_a_conflict(requested: PaymentDetails) -> No
 @pytest.mark.parametrize(
     ("status", "ok", "decision"),
     [
-        pytest.param("pending", True, CompleteDecision.APPLY, id="pending-ok"),
-        pytest.param("pending", False, CompleteDecision.APPLY, id="pending-failed"),
-        pytest.param("done", True, CompleteDecision.NOOP, id="done-same-result"),
-        pytest.param("done", False, CompleteDecision.CONFLICT, id="done-contradicted"),
-        pytest.param("failed", True, CompleteDecision.CONFLICT, id="failed-contradicted"),
-        pytest.param("failed", False, CompleteDecision.NOOP, id="failed-same-result"),
+        pytest.param(GenerationStatus.PENDING, True, CompleteDecision.APPLY, id="pending-ok"),
+        pytest.param(GenerationStatus.PENDING, False, CompleteDecision.APPLY, id="pending-failed"),
+        pytest.param(GenerationStatus.DONE, True, CompleteDecision.NOOP, id="done-same-result"),
+        pytest.param(
+            GenerationStatus.DONE, False, CompleteDecision.CONFLICT, id="done-contradicted"
+        ),
+        pytest.param(
+            GenerationStatus.FAILED, True, CompleteDecision.CONFLICT, id="failed-contradicted"
+        ),
+        pytest.param(
+            GenerationStatus.FAILED, False, CompleteDecision.NOOP, id="failed-same-result"
+        ),
     ],
 )
 def test_decide_complete_covers_every_status_and_result(
-    status: str, ok: bool, decision: CompleteDecision
+    status: GenerationStatus, ok: bool, decision: CompleteDecision
 ) -> None:
     """The table in data-model.md, "Status transitions"."""
     assert decide_complete(status, ok) is decision

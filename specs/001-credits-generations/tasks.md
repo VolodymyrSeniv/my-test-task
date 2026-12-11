@@ -291,7 +291,7 @@ test (→ docker), падение на первой ошибке. Фаза ид�
 - [X] T031 [P] [US2] Юнит-тесты `GenerationRequest` в tests/unit/test_schemas.py: пустой,
   слишком длинный, отсутствующий `user_id` → ошибка валидации.
   Commit: `test: generation request validation`
-- [ ] T032 [US2] Реализовать `GenerationRequest`/`GenerationResponse` в src/app/schemas.py:
+- [X] T032 [US2] Реализовать `GenerationRequest`/`GenerationResponse` в src/app/schemas.py:
   `user_id` — data-model.md `users.id`; `id` — data-model.md `generations.id`; `status` —
   data-model.md `generations.status`.
   Commit: `feat: generation request and response schemas`

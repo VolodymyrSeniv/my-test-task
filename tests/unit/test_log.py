@@ -97,8 +97,8 @@ def test_record_factory_adds_request_id_from_context() -> None:
         request_id.reset(token)
     outside = factory("app.test", logging.INFO, __file__, 1, "x", None, None)
 
-    assert inside.request_id == "req-42"
-    assert outside.request_id is None
+    assert inside.__dict__["request_id"] == "req-42"
+    assert outside.__dict__["request_id"] is None
 
 
 def test_record_factory_is_installed_once() -> None:

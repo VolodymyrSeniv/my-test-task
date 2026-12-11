@@ -46,10 +46,11 @@ services:
         - -c
         - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/openapi.json', timeout=2)"
       # Every check is a request.finished log line: poll every second while starting, then
-      # every 30 s.
+      # every 10 s. start_interval needs Docker Engine 25+; older engines ignore it and use
+      # interval from the start, so it stays short.
       start_period: 60s
       start_interval: 1s
-      interval: 30s
+      interval: 10s
       timeout: 3s
       retries: 3
 

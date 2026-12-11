@@ -62,7 +62,10 @@ async def test_not_enough_credits_returns_402_and_changes_nothing(
     assert response.json()["code"] == "insufficient_credits"
     assert await _rows(engine, "SELECT balance FROM users") == [(9,)]
     assert await _rows(engine, "SELECT count(*) FROM generations") == [(0,)]
-    assert await _rows(engine, "SELECT type FROM ledger") == [("topup",)]
+    assert await _rows(engine, "SELECT type, amount, payment_id, generation_id FROM ledger") == [
+        ("topup", 9, f"pay-{ALICE}", None)
+    ]
+    assert await _rows(engine, "SELECT count(*) FROM payments") == [(1,)]
 
 
 async def test_unknown_user_gets_402_and_nothing_is_written(

@@ -32,4 +32,8 @@ _ERRORS: dict[type[DomainError], ErrorInfo] = {
 
 
 def error_info(exc: DomainError) -> ErrorInfo:
-    return _ERRORS[type(exc)]
+    """Mapping of the nearest mapped class in the exception's hierarchy."""
+    for cls in type(exc).__mro__:
+        if cls in _ERRORS:
+            return _ERRORS[cls]
+    raise LookupError(f"{type(exc).__name__} has no HTTP mapping in app.errors")

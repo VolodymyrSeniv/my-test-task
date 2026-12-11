@@ -214,7 +214,7 @@ README → Polish.
   `PaymentConflict` → rollback транзакции → 409.
   Commit: `feat: reject conflicting payment_id reuse with 409`
 
-- [ ] T024 [US1] Настоящий тест «коммит до ответа» в tests/integration/test_topup.py:
+- [X] T024 [US1] Настоящий тест «коммит до ответа» в tests/integration/test_topup.py:
   проверка «читать сразу после ответа» ложноположительна — `httpx.ASGITransport` отдаёт
   ответ только после полного завершения приложения, поэтому она проходит и без
   `scope="function"`. Новый тест: `monkeypatch` подменяет `AsyncSession.commit` на падающий,

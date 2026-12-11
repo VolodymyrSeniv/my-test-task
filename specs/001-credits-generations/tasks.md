@@ -512,6 +512,11 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   пропуск ASGI lifespan через middleware и уровень error для 5xx без исключения. Тест
   `test: empty X-Request-ID is replaced by a generated id` зелёный сразу (фиксирует
   поведение `or uuid4().hex`).
+  По живому прогону в `docker compose`: логгер `uvicorn.access` не перенаправляется (иначе
+  он включался обратно вопреки `--no-access-log`), `color_message` uvicorn не пишется в JSON,
+  healthcheck `app` — раз в секунду на старте и раз в 30 с после (каждая проверка — строка
+  `request.finished`). Известное ограничение: первые две строки uvicorn («Started server
+  process», «Waiting for application startup») — текст, до запуска lifespan.
 
 **Checkpoint**: полный прогон зелёный, pre-commit проходит.
 

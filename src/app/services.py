@@ -15,6 +15,7 @@ from sqlalchemy.sql.dml import Update
 from app.domain import (
     CompleteDecision,
     GenerationConflict,
+    GenerationNotFound,
     InsufficientCredits,
     PaymentConflict,
     PaymentDetails,
@@ -146,7 +147,9 @@ async def complete_generation(
             await session.execute(
                 select(Generation.user_id, Generation.status).where(Generation.id == generation_id)
             )
-        ).one()
+        ).one_or_none()
+        if current is None:
+            raise GenerationNotFound("no generation with this id")
         if decide_complete(current.status, ok) is CompleteDecision.CONFLICT:
             raise GenerationConflict(f"generation is already {current.status}")
         return CompleteResult(id=generation_id, user_id=current.user_id, status=current.status)

@@ -20,8 +20,8 @@ async def _domain_error_handler(request: Request, exc: Exception) -> JSONRespons
 def create_app(database_url: str | None = None, pool_size: int | None = None) -> FastAPI:
     """Build the app; the engine is created here, not in lifespan (research.md R3)."""
     engine = create_async_engine(
-        database_url or config.database_url(),
-        pool_size=pool_size or config.db_pool_size(),
+        database_url if database_url is not None else config.database_url(),
+        pool_size=pool_size if pool_size is not None else config.db_pool_size(),
     )
     app = FastAPI(title="Credits and generations")
     app.state.engine = engine

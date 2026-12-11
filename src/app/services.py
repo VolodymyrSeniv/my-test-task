@@ -13,11 +13,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.dml import Update
 
 from app.domain import (
+    CompleteDecision,
+    GenerationConflict,
     InsufficientCredits,
     PaymentConflict,
     PaymentDetails,
     PaymentReplay,
     compare_payment,
+    decide_complete,
 )
 from app.models import Generation, LedgerEntry, Payment, User
 
@@ -136,13 +139,16 @@ async def complete_generation(
         )
     ).scalar_one_or_none()
     if user_id is None:
-        # Not pending any more (or a replay racing the first result): decide from the
-        # status that is committed now. Nothing is written on this path.
+        # Not pending any more: decide from the status committed now (data-model.md).
+        # A repeat of the same result is a no-op, a contradicting one is a conflict;
+        # nothing is written on this path.
         current = (
             await session.execute(
                 select(Generation.user_id, Generation.status).where(Generation.id == generation_id)
             )
         ).one()
+        if decide_complete(current.status, ok) is CompleteDecision.CONFLICT:
+            raise GenerationConflict(f"generation is already {current.status}")
         return CompleteResult(id=generation_id, user_id=current.user_id, status=current.status)
     if not ok:
         # scalar_one: every generation has a charge, so a refund that credits nobody is a

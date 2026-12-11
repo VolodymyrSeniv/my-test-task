@@ -4,6 +4,7 @@ import io
 import json
 import logging
 import sys
+import threading
 import uuid
 from datetime import datetime
 from logging.handlers import QueueHandler
@@ -242,3 +243,29 @@ def test_level_also_filters_loggers_with_their_own_level() -> None:
         assert [line["message"] for line in _lines(stream)] == ["shown"]
     finally:
         uvicorn_error.setLevel(logging.NOTSET)
+
+
+class _HeldStream(io.StringIO):
+    """Blocks its first write until released, so later records wait in the queue."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.release = threading.Event()
+
+    def write(self, text: str) -> int:
+        self.release.wait(timeout=5)
+        return super().write(text)
+
+
+def test_message_is_rendered_when_logged_not_when_written() -> None:
+    """Rendering on the listener thread would show arguments as they are later."""
+    stream = _HeldStream()
+    params = {"amount": 1}
+
+    with configure_logging("INFO", stream=stream):
+        logging.getLogger("app.test").info("first")
+        logging.getLogger("app.test").info("params %s", params)
+        params["amount"] = 2
+        stream.release.set()
+
+    assert [line["message"] for line in _lines(stream)] == ["first", "params {'amount': 1}"]

@@ -21,7 +21,8 @@ class Settings(BaseSettings):
     # Priority: constructor arguments, then environment variables, then .env.
     # extra="forbid" rejects unknown .env keys and arguments; unrelated environment
     # variables (PATH, TEST_DATABASE_URL) are not read at all.
-    model_config = SettingsConfigDict(env_file=".env", extra="forbid")
+    # hide_input_in_errors: the startup error must not print DATABASE_URL with its password.
+    model_config = SettingsConfigDict(env_file=".env", extra="forbid", hide_input_in_errors=True)
 
     database_url: AsyncpgDsn
     db_pool_size: PositiveInt = 10

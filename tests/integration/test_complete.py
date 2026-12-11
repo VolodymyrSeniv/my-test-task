@@ -136,6 +136,57 @@ async def test_concurrent_failures_refund_exactly_once(
     assert await _rows(engine, "SELECT count(*) FROM ledger WHERE type = 'refund'") == [(1,)]
 
 
+@pytest.mark.parametrize(("first", "second"), [(True, False), (False, True)])
+async def test_conflicting_complete_returns_409_and_changes_nothing(
+    client: httpx.AsyncClient, engine: AsyncEngine, first: bool, second: bool
+) -> None:
+    generation_id = await _pending_generation(client)
+    await client.post(f"/generations/{generation_id}/complete", json={"ok": first})
+    state = await _rows(engine, "SELECT status, updated_at FROM generations")
+    balance = await _rows(engine, "SELECT balance FROM users")
+    ledger = await _rows(engine, "SELECT id, type, amount FROM ledger ORDER BY id")
+
+    response = await client.post(f"/generations/{generation_id}/complete", json={"ok": second})
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "generation_conflict"
+    assert await _rows(engine, "SELECT status, updated_at FROM generations") == state
+    assert await _rows(engine, "SELECT balance FROM users") == balance
+    assert await _rows(engine, "SELECT id, type, amount FROM ledger ORDER BY id") == ledger
+
+
+async def test_concurrent_contradicting_results_apply_exactly_one(
+    client: httpx.AsyncClient, engine: AsyncEngine
+) -> None:
+    """FR-014: ok=true and ok=false at once -> one 200, one 409; refund only if ok=false won."""
+    topup = await client.post(
+        "/topup", json={"user_id": str(ALICE), "payment_id": "pay-1", "amount": 100}
+    )
+    assert topup.status_code == 200
+    generation_ids = []
+    for _ in range(10):
+        started = await client.post("/generations", json={"user_id": str(ALICE)})
+        generation_ids.append(uuid.UUID(started.json()["id"]))
+
+    pairs = await asyncio.gather(
+        *(
+            asyncio.gather(
+                client.post(f"/generations/{generation_id}/complete", json={"ok": True}),
+                client.post(f"/generations/{generation_id}/complete", json={"ok": False}),
+            )
+            for generation_id in generation_ids
+        )
+    )
+
+    for done, failed in pairs:
+        assert sorted([done.status_code, failed.status_code]) == [200, 409]
+    statuses = dict(await _rows(engine, "SELECT id, status FROM generations"))
+    refunds = await _rows(engine, "SELECT generation_id FROM ledger WHERE type = 'refund'")
+    refunded = {generation_id for (generation_id,) in refunds}
+    assert refunded == {gid for gid, status in statuses.items() if status == "failed"}
+    assert await _rows(engine, "SELECT balance FROM users") == [(10 * len(refunded),)]
+
+
 @pytest.mark.parametrize(
     ("path_id", "body"),
     [

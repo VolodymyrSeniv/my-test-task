@@ -5,13 +5,14 @@ from typing import Any
 import pytest
 
 from app.main import create_app
+from tests.settings import make_settings
 
 URL = "postgresql+asyncpg://user:secret@localhost:5432/credits_test"
 
 
 @pytest.fixture(scope="module")
 def schema() -> dict[str, Any]:
-    openapi: dict[str, Any] = create_app(database_url=URL, pool_size=1).openapi()
+    openapi: dict[str, Any] = create_app(make_settings(URL, db_pool_size=1)).openapi()
     return openapi
 
 

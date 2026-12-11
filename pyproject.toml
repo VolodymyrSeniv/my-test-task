@@ -49,3 +49,4 @@ select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC"]
 python_version = "3.13"
 strict = true
 files = ["src", "tests"]
+plugins = ["pydantic.mypy"]

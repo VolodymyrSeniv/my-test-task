@@ -61,7 +61,7 @@ README → Polish.
   `fastapi`, `uvicorn`, `sqlalchemy[asyncio]` (2.x), `asyncpg`, `alembic`, `pydantic` (v2);
   dev — `pytest-asyncio`, `httpx` (research.md R2, R13).
   Commit: `build: add FastAPI, SQLAlchemy async, asyncpg, Alembic and test dependencies`
-- [ ] T003 Подключить плагин mypy: `plugins = ["pydantic.mypy"]` в `[tool.mypy]`
+- [X] T003 Подключить плагин mypy: `plugins = ["pydantic.mypy"]` в `[tool.mypy]`
   pyproject.toml (после T002 — плагину нужен установленный pydantic).
   Commit: `chore: enable pydantic mypy plugin`
 - [ ] T004 Настроить pytest в pyproject.toml: `[tool.pytest.ini_options]` — `testpaths`,

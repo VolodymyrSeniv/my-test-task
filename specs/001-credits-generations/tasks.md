@@ -445,8 +445,9 @@ test (→ docker), падение на первой ошибке. Фаза ид�
   `POST /topup` 200 `credited: true`, затем баланс 100. `docker compose run --rm tests` сам
   поднимает `db-test` (профиль активируется) — 155 passed; с `--profile test` — так же.
   Замечено: `docker compose down -v` без `--profile test` не останавливает `db-test`
-  (quickstart → «Сброс» исправлен); у `app` нет healthcheck, поэтому `up --wait` не ждёт
-  готовности uvicorn.
+  (quickstart → «Сброс» исправлен). По `/code-review` PR #8: healthcheck Postgres — по TCP
+  (сокетный `pg_isready` принимал за готовый временный сервер initdb), у `app` —
+  healthcheck по HTTP (`up --wait` ждёт готовности API), ENTRYPOINT — абсолютный путь.
 
 **Checkpoint**: полный прогон зелёный (локально и в контейнере), pre-commit проходит.
 

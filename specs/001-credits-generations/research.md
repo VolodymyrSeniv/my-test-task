@@ -159,7 +159,7 @@
 ## R10. Конфигурация
 
 - **Decision**: модуль `app/config.py` читает `os.environ`: `DATABASE_URL`,
-  `DB_POOL_SIZE` (по умолчанию 10); `LOG_LEVEL` добавляется вместе с логированием (T051 в tasks.md).
+  `DB_POOL_SIZE` (по умолчанию 10); `LOG_LEVEL` добавляется вместе с логированием (T058 в tasks.md).
   `SEED_DEMO_DATA` в Python не читается — его проверяет `entrypoint.sh`. Без
   pydantic-settings.
 - **Rationale**: две-три переменные не оправдывают зависимость; переменные появляются вместе
@@ -212,6 +212,7 @@
     pytest-cov с `--cov-fail-under` возвращает код 1, а не 5 (проверено на pytest 9.2.0,
     pytest-cov 7.1.0).
   - testcontainers не используются: БД поднимает `docker compose` (`db-test`, tmpfs, порт 5433).
+  - Параллельный прогон и CI — R15, R16.
 - **Rationale**: принципы I, IV, X; запрет SQLite и моков БД.
 
 ## R14. Docker
@@ -226,7 +227,7 @@
     entrypoint: миграции → [сид] → `exec "$@"` — порядок старта из спеки сохраняется, а
     `docker compose run app <cmd>` выполняет `<cmd>` после миграций и сида;
   - `test` — от `builder-dev` (Poetry есть), копирует `src/`, `tests/`, `migrations/`;
-    команда `poetry run pytest`.
+    команда `poetry run pytest -n 4`.
   - `docker-compose.yml`: `db` (postgres:16, volume, healthcheck `pg_isready`), `app`
     (target `runtime`, порт 8000, `SEED_DEMO_DATA=true`, `depends_on: db: service_healthy`),
     `db-test` (postgres:16, tmpfs, порт 5433, healthcheck) и `tests` (target `test`,
@@ -235,3 +236,42 @@
 - **Проверить при реализации**: что `docker compose run --rm tests` активирует профиль
   `test` и для зависимости `db-test` (по документации Compose явно указанный сервис включает
   свои профили; если нет — README даёт `docker compose --profile test run --rm tests`).
+
+## R15. Параллельные тесты (pytest-xdist)
+
+- **Decision**: `pytest -n 4` локально, в контейнере `tests` и в CI. Каждый xdist-воркер
+  работает в своей БД: имя из `TEST_DATABASE_URL` + `_<worker_id>` (`credits_test_gw0…gw3`).
+  Фикстура `database_url` (`worker_id` из pytest-xdist; без xdist — `master`) строит URL
+  чистой функцией `worker_database_url` (tests/integration/databases.py), через
+  AUTOCOMMIT-соединение к базовой БД создаёт базу воркера, если её нет (`CREATE DATABASE`
+  нельзя внутри транзакции), затем как раньше — `DROP SCHEMA public CASCADE` и миграции, но
+  уже в базе воркера. Без xdist используется базовая БД как есть.
+- **Защита**: проверка «имя оканчивается на `_test`» выполняется по базовому имени до
+  суффикса — суффикс `_gw0` не должен ни ломать проверку, ни обходить её.
+- **Соединения**: на воркер — пул приложения 60 (+10 overflow) и тестовый движок (~15), т.е.
+  ≈ 85, на 4 воркера ≈ 340 при `max_connections` PostgreSQL по умолчанию 100. Поэтому
+  `db-test` запускается с `postgres -c max_connections=500`.
+- **Rationale**: прогон с 50-кратными параллельными запросами и миграциями на каждый
+  воркер; изоляция по базам (а не по схемам или транзакциям) не требует изменений в коде
+  приложения и не мешает тестам конкурентности, которым нужны настоящие параллельные
+  транзакции.
+- **Alternatives**: одна БД на всех воркеров — `TRUNCATE` одного воркера стирает данные
+  другого; схема на воркера (`search_path`) — миграции и приложение пришлось бы учить схеме;
+  транзакция с откатом на тест — несовместима с тестами конкурентности.
+
+## R16. CI (GitHub Actions), fail fast
+
+- **Decision**: `.github/workflows/ci.yml`, jobs по цепочке `needs`: `lint` (ruff check,
+  ruff format --check) → `typecheck` (mypy) → `test` → `docker` (сборка образов `runtime` и
+  `test`). Следующий job не стартует, если упал предыдущий.
+- **БД в CI**: `docker compose --profile test up -d --wait db-test`, а не service container —
+  одна и та же конфигурация (образ, tmpfs, `max_connections`, healthcheck) локально и в CI.
+- **Шаг Tests**: `poetry run pytest -n 4 --maxfail=1 --cov-fail-under=0` — остановка на
+  первом упавшем тесте; порог покрытия в этом шаге отключён, потому что при досрочной
+  остановке покрытие заведомо неполное и ошибка порога только маскирует настоящую причину.
+- **Шаг Coverage gate** (сразу после Tests, тот же job): `poetry run coverage report
+  --fail-under=90` по данным этого прогона (pytest-cov объединяет данные воркеров). Выполняется
+  только если тесты прошли — порог конституции IV в CI проверяется на каждом push.
+- **Rationale**: быстрый отказ на дешёвых проверках; одинаковая БД в CI и локально.
+- **Alternatives**: service container `postgres:16` — вторая, расходящаяся конфигурация БД;
+  один job со всеми шагами — нет видимой цепочки и параллелизма раннеров.

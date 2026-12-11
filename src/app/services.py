@@ -7,9 +7,10 @@ reading a value into Python, changing it and writing it back.
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import func, insert, literal, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.dml import Update
 
 from app.domain import (
     InsufficientCredits,
@@ -134,4 +135,46 @@ async def complete_generation(
             .returning(Generation.user_id)
         )
     ).scalar_one()
+    if not ok:
+        # scalar_one: every generation has a charge, so a refund that credits nobody is a
+        # bug and must fail the transaction rather than pass silently.
+        (await session.execute(_refund_statement(generation_id))).scalar_one()
     return CompleteResult(id=generation_id, user_id=user_id, status=new_status)
+
+
+def _refund_statement(generation_id: uuid.UUID) -> Update:
+    """Refund exactly what this generation was charged, in one statement (constitution XI).
+
+    The amount is -amount of the generation's charge entry, not the current
+    Settings.generation_cost: the price may have changed since the charge. PostgreSQL
+    computes it; Python never reads it:
+
+        WITH refund AS (
+            INSERT INTO ledger (user_id, type, amount, generation_id)
+            SELECT user_id, 'refund', -amount, generation_id FROM ledger
+            WHERE generation_id = :id AND type = 'charge'
+            RETURNING user_id, amount)
+        UPDATE users SET balance = balance + refund.amount
+        FROM refund WHERE users.id = refund.user_id
+    """
+    charge = select(
+        LedgerEntry.user_id,
+        literal("refund"),
+        -LedgerEntry.amount,
+        LedgerEntry.generation_id,
+    ).where(LedgerEntry.generation_id == generation_id, LedgerEntry.type == "charge")
+    refund = (
+        insert(LedgerEntry)
+        .from_select(["user_id", "type", "amount", "generation_id"], charge)
+        .returning(LedgerEntry.user_id, LedgerEntry.amount)
+        .cte("refund")
+    )
+    return (
+        update(User)
+        .where(User.id == refund.c.user_id)
+        .values(balance=User.balance + refund.c.amount)
+        .returning(User.balance)
+        # No ORM objects are loaded, so there is nothing to synchronize; with the default
+        # strategy the ORM drops RETURNING on an UPDATE ... FROM a CTE.
+        .execution_options(synchronize_session=False)
+    )
